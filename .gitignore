@@ -44,6 +44,9 @@ exports/
 *.apkg
 *.colpkg
 
+# Personal Claude Code settings
+.claude/settings.local.json
+
 # Logs and local OS files
 *.log
 .DS_Store

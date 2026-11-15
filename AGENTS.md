@@ -8,6 +8,14 @@
 - Check prerequisites against actual files/results, not the existence of a backlog row. Use agreed fixtures or perform independent in-scope work when possible; report missing dependencies rather than claiming integration works.
 - Explain intended material changes before editing, then proceed within the authorized scope. Ask for clarification only when a missing decision prevents safe progress; do not require repeated approval for already authorized work.
 
+## Quick reference
+
+- Environment: Windows, PowerShell, Node.js 26.13.0 and npm 11.20.0 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+- Layout: `src/server` local web server and services; `src/web` React local web UI; `src/shared` contracts and schemas; `src/integrations` Anki and provider clients; `src/profiles` card profiles; `src/main`, `src/preload`, `src/renderer` the earlier Electron shell. Tests are in `tests/unit`, `tests/e2e` (Electron only), and `tests/fixtures`.
+- Checks: `npm run check` runs typecheck, lint, format check, unit tests, and both builds; CI runs it plus `npm run test:e2e`. Single steps: `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`.
+- Run: `npm run dev:web` serves the local web app on `127.0.0.1:43110`. `npm run anki:test` opens the real Anki app with the disposable collection in `.tools/anki-av004` (close Anki first).
+- Safe local data: by default `dev:web` uses the owner's real workspace (`%LOCALAPPDATA%\AnkiVocabularyStudio`) and credential store. For experiments and checks, set `LOCAL_WEB_DATA_DIR` and `LOCAL_WEB_CREDENTIAL_DIR` to disposable folders and `LOCAL_WEB_PORT` to a free port. `ANKI_CONNECT_URL` points at another AnkiConnect. Do not set `ELEVENLABS_API_KEY` or use real speech without the owner's authorization.
+
 ## Implementation boundaries
 
 - Keep custom application code in strict TypeScript, React UI in `.tsx`, and styling in CSS. Piper is an external speech dependency, not a Python application backend.

@@ -17,4 +17,6 @@
 
 Use the skill through project-local skill discovery. Its instructions dispatch a separate reviewer with focused requirements and a Git range. Project instructions and the user's authorized scope take precedence; human peer approval, commit authorization, and board acceptance remain governed by `CONTRIBUTING.md` and `AGENTS.md`.
 
+An identical copy lives in `.claude/skills/requesting-code-review/` because Claude Code discovers project skills only there. Keep both copies byte-identical and update them together.
+
 To update, review an explicit new upstream revision, replace the two upstream files and license together using the skill-installer workflow, verify their hashes, and update this record. Do not silently follow `main`. Automatic formatting excludes this directory to preserve the vendored instructions and license.

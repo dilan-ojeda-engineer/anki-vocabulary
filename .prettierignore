@@ -5,6 +5,7 @@ release/
 .tools/
 package-lock.json
 .agents/skills/requesting-code-review/
+.claude/skills/requesting-code-review/
 test-results/
 playwright-report/
 # Preserve the archived teaching prompt and existing planning artifacts.
