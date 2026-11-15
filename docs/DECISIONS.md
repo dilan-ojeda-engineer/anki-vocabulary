@@ -85,6 +85,17 @@ On November 3, 2026, after receiving the River and Sarah listening samples, the 
 
 The owner also requested future selection of any account-available supported voice or a group of voices. Record this as future scope alongside Fish Audio; it is not part of the initial single-voice AV-033 implementation. Group membership, assignment to cards or placements, and any rotation rules remain design decisions for that future feature. Each generated clip must retain its actual provider, voice, model, and settings for exact cache matching and playback comparison.
 
+### DEC-029 — Enforce local web layer rules and code limits in the check
+
+On November 15, 2026, the owner asked for architecture and code-quality guardrails that coding assistants and developers cannot skip. The layers and request flow are documented in [ARCHITECTURE.md](ARCHITECTURE.md), and `npm run check` (and CI) now enforces them:
+
+- `no-restricted-imports` layer boundaries: the browser UI cannot import server, integration, or Node code; shared contracts and profiles stay pure; the server and integrations cannot import the UI.
+- Type-aware rules against un-awaited promises, async functions passed as plain callbacks, and non-exhaustive `switch` statements.
+- Complexity 15, nesting depth 4, four parameters, and 400 lines per source file. The 17 files that already exceeded these limits are excluded by name as known debt; the list may only shrink.
+- A unit-test coverage floor for `src/server` and `src/shared` (statements 85%, branches 78%, functions 95%, lines 86%), set just below the measured level.
+
+Alternatives considered: documentation and review alone (easy to skip), or failing on all existing files (would force unrelated refactoring now). Change a rule, a limit, or the floor only through a new decision entry here, then update `eslint.config.js`, `vitest.config.ts`, and ARCHITECTURE.md together. Revisit the limits after AV-041–AV-046 split the large web components.
+
 ## Lightweight architecture decision format
 
 For a consequential decision that needs more detail, add a short record here or a linked document:

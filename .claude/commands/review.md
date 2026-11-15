@@ -13,7 +13,7 @@ This review is read-only: do not edit files, commit, push, or post remote review
 4. Also check, and report with file references:
    - evidence for each acceptance criterion, and criteria without evidence
    - AGENTS.md safety rules: approval enforced outside the UI, no credentials in code, logs, or cards, delivery receipts and reconciliation intact
-   - layer boundaries: the browser UI uses typed commands only, with no server, Node, or filesystem access
+   - architecture: changes follow `docs/ARCHITECTURE.md` (layers, request flow, where new code goes); a change to a layer rule, lint limit, or coverage floor has a `docs/DECISIONS.md` entry; the known-debt list in `eslint.config.js` did not grow
    - Code principles: any abstraction, option, file, or extension point the task did not need
    - tests for changed behavior, and documentation that should have changed
 5. Report findings with severity (Critical, Important, Minor), missing evidence, and checks not run. If there are no findings, say so and name any validation gaps.

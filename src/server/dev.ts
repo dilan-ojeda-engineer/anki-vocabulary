@@ -1,4 +1,8 @@
-import { createServer } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -76,7 +80,10 @@ const vite = await createViteServer({
   server: { middlewareMode: true, ws: { host } },
   appType: 'spa',
 });
-const server = createServer(async (request, response) => {
+async function handle(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
   try {
     if (await api(request, response)) return;
     vite.middlewares(request, response, () => {
@@ -91,6 +98,11 @@ const server = createServer(async (request, response) => {
       });
     response.end(JSON.stringify({ error: 'local-server-failure' }));
   }
+}
+
+// handle() catches its own errors, so the returned promise never rejects.
+const server = createServer((request, response) => {
+  void handle(request, response);
 });
 
 await new Promise<void>((resolveListen, reject) => {

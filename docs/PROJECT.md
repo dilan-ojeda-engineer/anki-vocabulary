@@ -97,6 +97,8 @@ The readiness pass is recorded in [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md), with p
 
 ## 4. Architecture and internal interfaces
 
+> This section records the original Electron design. The local web app that replaced it, with its enforced layer rules, is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ### Recommended technology stack
 
 Use TypeScript throughout the application's UI, business logic, storage, job processing, and provider adapters. Build a React interface packaged as an Electron desktop app, following the user's preference for the TypeScript/JavaScript ecosystem.
