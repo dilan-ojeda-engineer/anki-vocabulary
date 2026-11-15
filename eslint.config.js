@@ -90,7 +90,6 @@ export default tseslint.config(
       'src/server/note-update-service.ts',
       'src/server/workspace.ts',
       'src/shared/contracts/profile.ts',
-      'src/web/src/App.tsx',
       'src/web/src/AudioSelection.tsx',
       'src/web/src/CardReview.tsx',
       'src/web/src/ExistingNotesPanel.tsx',

@@ -76,7 +76,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 |---|---|---|---|---|---|
 | AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-036 |
 | AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040 |
-| AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040, AV-041 |
+| AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040, AV-041 |
 | AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
 | AV-045 | Import panel opened from the header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
@@ -114,6 +114,16 @@ Implementation evidence on November 15, 2026: tokens and the status, button, dis
 - Block navigation while a card or note has unsaved edits and explain why, matching today's update-flow protection.
 - Move existing panels behind the new views without changing server commands, approval checks, or delivery confirmation. Add Note types and Deck tools rail items only when AV-039 and AV-038 deliver them.
 - AV-040 tests pass after updating only navigation steps; keyboard and screen-reader navigation of the rail is verified.
+
+Implementation evidence on November 15, 2026:
+- New components: `AppHeader.tsx`, `NavigationRail.tsx`, `ConnectionSettings.tsx`, and `ImportCards.tsx` (the import section moved from `App.tsx` with the same behavior; two small helpers extracted, and the saved-workspace retry stayed in `App.tsx`). Inactive views stay mounted but hidden.
+- The 8 AV-040 browser tests pass. Their only changes are navigation steps in `tests/e2e-web/steps.ts` (open In Anki, refresh from Settings) and one reason text that now says "in the header". The test fixture also retries temporary-folder cleanup, which Windows occasionally needs.
+- `tests/e2e-web/shell.spec.ts` adds 9 tests: keyboard rail navigation with `aria-current` and focus on the view heading; header status and Import; navigation blocked by unsaved edits with its reason; the remembered deck stays a hint; no developer labels; a bottom bar at 375 px with no horizontal page scroll; the header and rail staying in view while desktop content scrolls; a reload or close with unsaved card edits asks first; unsaved note edits in In Anki block the rail, Import, and the deck.
+- A sandbox visual check covered desktop and phone widths.
+- Decision: on wider screens the shell is a two-row grid in which only the content scrolls, so the header and rail stay in place whatever the header height. At phone width the page scrolls normally, the header scrolls away, and the rail is a fixed bottom bar. The remembered deck is stored in browser storage as a name, never preselected.
+- Blocked rail items and header buttons use `aria-disabled` rather than `disabled`, so they stay focusable and announce the reason through `aria-describedby`. Unsaved card edits now ask before a reload or close, matching the update flow.
+- Open for owner confirmation: at phone width the header scrolls away instead of staying fixed, and the header status reflects the last check (startup or Refresh) rather than polling Anki.
+- Fake-provider checks only. The owner asked for the merge on November 15, 2026; no independent human peer review is recorded, and acceptance and the two open confirmations remain open.
 
 ### Proposed AV-043 — Card workspace list and detail
 

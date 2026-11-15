@@ -68,7 +68,13 @@ export const test = base.extend<{ world: FakeWorld }>({
       } finally {
         await page.close();
         await server.stop();
-        await rm(directory, { recursive: true, force: true });
+        // Windows can briefly hold files the stopped server just wrote.
+        await rm(directory, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 100,
+        });
       }
     },
     { auto: true },

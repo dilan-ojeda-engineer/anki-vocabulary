@@ -95,8 +95,27 @@ export async function deliverOneCard(page: Page) {
   ).toBeVisible();
 }
 
-/** Loads the delivered note, edits its meaning, and opens the reviewed update preview. */
-export async function prepareMeaningUpdate(page: Page) {
+/** Opens a view from the main navigation rail. */
+export async function openView(
+  page: Page,
+  name: 'Cards' | 'In Anki' | 'Settings',
+) {
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name })
+    .click();
+}
+
+/** Re-reads the Anki connection from Settings, then returns to Cards. */
+export async function refreshAnkiConnection(page: Page) {
+  await openView(page, 'Settings');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await openView(page, 'Cards');
+}
+
+/** Opens In Anki and loads the delivered "awkward" note for updating. */
+export async function openDeliveredNote(page: Page) {
+  await openView(page, 'In Anki');
   const area = page.getByRole('region', { name: 'Update existing Anki notes' });
   await area
     .getByRole('button', { name: 'Load supported notes from deck' })
@@ -105,6 +124,12 @@ export async function prepareMeaningUpdate(page: Page) {
   await expect(
     area.getByRole('heading', { name: 'Loaded: awkward' }),
   ).toBeVisible();
+  return area;
+}
+
+/** Loads the delivered note, edits its meaning, and opens the reviewed update preview. */
+export async function prepareMeaningUpdate(page: Page) {
+  const area = await openDeliveredNote(page);
   await area.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
   await area.getByRole('button', { name: 'Save and continue' }).click();
   await area.getByRole('button', { name: 'Review changes' }).click();

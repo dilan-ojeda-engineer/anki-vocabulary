@@ -109,7 +109,18 @@ function CardEditor({
     included !== card.included;
   useEffect(() => {
     onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (!dirty) return;
+    // Same protection as the update flow: reloading or closing asks first.
+    const protectDraft = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', protectDraft);
+    return () => window.removeEventListener('beforeunload', protectDraft);
+  }, [dirty]);
   const edited =
     JSON.stringify(card.fields) !== JSON.stringify(card.originalFields);
   const approved =

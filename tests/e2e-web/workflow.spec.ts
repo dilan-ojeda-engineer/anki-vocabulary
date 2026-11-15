@@ -8,6 +8,8 @@ import {
   editedMeaning,
   generateQueuedAudio,
   importApprovedCard,
+  openDeliveredNote,
+  refreshAnkiConnection,
   prepareDelivery,
   prepareMeaningUpdate,
   previewDelivery,
@@ -175,11 +177,7 @@ test('a partial audio failure while updating a note is not shown as success', as
   world,
 }) => {
   await deliverOneCard(page);
-  const area = page.getByRole('region', { name: 'Update existing Anki notes' });
-  await area
-    .getByRole('button', { name: 'Load supported notes from deck' })
-    .click();
-  await area.getByRole('button', { name: 'Load awkward' }).click();
+  const area = await openDeliveredNote(page);
   await area
     .getByRole('textbox', { name: 'Example', exact: true })
     .fill('There was a very awkward silence after his comment.');
@@ -244,11 +242,11 @@ test('cards are imported, approved, and voiced while Anki is unavailable', async
   ).toBeVisible();
 
   world.anki.unavailable = false;
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await refreshAnkiConnection(page);
   await expect(connection).toContainText('Connected to Anki fake · Disposable');
   await expect(connection).toHaveClass(/success/);
   await expect(
-    deliveryArea(page).getByText('Choose a destination deck above.'),
+    deliveryArea(page).getByText('Choose a destination deck in the header.'),
   ).toBeVisible();
   await expect(page.getByLabel('Destination deck')).toBeVisible();
   expect(world.anki.notes).toHaveLength(0);

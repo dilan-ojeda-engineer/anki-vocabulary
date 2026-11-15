@@ -19,6 +19,16 @@ export function StatusMessage({
 }
 
 /** Explains why a primary action is unavailable; renders nothing without a reason. */
-export function DisabledReason({ reason }: { reason: string | null }) {
-  return reason ? <p className="disabled-reason">{reason}</p> : null;
+export function DisabledReason({
+  reason,
+  id,
+}: {
+  reason: string | null;
+  id?: string;
+}) {
+  return reason ? (
+    <p className="disabled-reason" id={id}>
+      {reason}
+    </p>
+  ) : null;
 }

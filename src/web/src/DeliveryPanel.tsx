@@ -18,8 +18,8 @@ function previewReason(
 ): string | null {
   if (ankiConnected === null) return null;
   if (!ankiConnected)
-    return 'Anki is not running. Start Anki, then refresh the connection.';
-  if (!deckId) return 'Choose a destination deck above.';
+    return 'Anki is not running. Start Anki, then refresh it in Settings.';
+  if (!deckId) return 'Choose a destination deck in the header.';
   return selectedCount ? null : 'Select at least one card.';
 }
 
@@ -173,9 +173,8 @@ export function DeliveryPanel({
     <section aria-labelledby="delivery-heading">
       <h2 id="delivery-heading">Send cards to Anki</h2>
       <p>
-        Choose saved cards and an existing normal deck above. Previewing does
-        not change Anki. To change a delivered note, use Update existing Anki
-        notes above.
+        Choose saved cards and an existing normal deck in the header. Previewing
+        does not change Anki. To change a delivered note, use In Anki.
       </p>
       <button
         type="button"

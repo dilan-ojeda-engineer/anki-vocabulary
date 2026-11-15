@@ -1,78 +1,91 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { LocalWebStatus } from '../../shared/local-web';
-import type {
-  ImportPreview,
-  ImportRequest,
-  Workspace,
-} from '../../shared/card-import';
-import {
-  getLocalWebStatus,
-  getWorkspace,
-  previewCards,
-  saveCards,
-} from './api';
+import type { Workspace } from '../../shared/card-import';
+import { getLocalWebStatus, getWorkspace } from './api';
+import { AppHeader } from './AppHeader';
 import { CardReview } from './CardReview';
-import { QueueAudio } from './QueueAudio';
+import { ConnectionSettings } from './ConnectionSettings';
 import { DeliveryPanel } from './DeliveryPanel';
-import { SpeechSettings } from './SpeechSettings';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
-import { DisabledReason, StatusMessage } from './StatusMessage';
+import { ImportCards } from './ImportCards';
+import { NavigationRail } from './NavigationRail';
+import type { View } from './NavigationRail';
+import { QueueAudio } from './QueueAudio';
+import { SpeechSettings } from './SpeechSettings';
 import type { Notice } from './StatusMessage';
 
-const cardTextPlaceholder = `awkward
-“I felt awkward asking for help.”
-What does this expression mean?
-Meaning:
-Feeling uncomfortable in a social situation.
-Category:
-Adjective
-Pronunciation tip:
-Native English:
-/ˈɔkwɚd/ — Stress the first syllable.
-For Spanish speakers:
-Keep the first syllable stressed; avoid adding a final vowel.
-More examples:
-- There was an awkward pause.
-- I felt awkward at first.
-- That was an awkward question.
-- The timing felt awkward.
-Common collocations/chunks:
-- feel awkward
-- an awkward silence
-- an awkward moment
-Common mistake and usage note:
-Use awkward for an uncomfortable situation; embarrassed describes how a person may feel.
-Natural alternatives:
-- uncomfortable
-- uneasy
-Spanish Translation:
-Incómodo en esta situación social.
-
----
-
-Next card begins here…`;
-
-const importPlaceholders: Record<ImportRequest['format'], string> = {
-  paste: cardTextPlaceholder,
-  json: `[
-  {
-    "target": "awkward",
-    "frontExample": "I felt awkward asking for help.",
-    "meaning": "Feeling uncomfortable in a social situation.",
-    "category": "Adjective",
-    "irregularForms": null,
-    "nativePronunciation": "/ˈɔkwɚd/ — Stress the first syllable.",
-    "spanishPronunciation": "Keep the first syllable stressed.",
-    "examples": ["There was an awkward pause after the joke.", "I felt awkward joining the conversation late.", "That was an awkward question to answer.", "The timing felt awkward to everyone."],
-    "chunks": ["feel awkward", "an awkward silence", "an awkward moment"],
-    "usageNote": "Awkward describes an uncomfortable situation; embarrassed describes how someone may feel.",
-    "alternatives": ["uncomfortable", "uneasy"],
-    "spanishTranslation": "Incómodo en esta situación social."
+/** A short status for the header and the full guidance for Settings. */
+function connectionNotices(
+  status: LocalWebStatus | null,
+  loading: boolean,
+  failed: boolean,
+): { chip: Notice; detail: Notice } {
+  if (failed)
+    return {
+      chip: { tone: 'error', text: 'Local server error' },
+      detail: {
+        tone: 'error',
+        text: 'The local server returned an invalid response.',
+      },
+    };
+  if (loading || !status)
+    return {
+      chip: { tone: 'info', text: 'Checking Anki…' },
+      detail: { tone: 'info', text: 'Checking the local server and Anki…' },
+    };
+  if (status.anki.status === 'connected') {
+    const text = `Connected to Anki ${status.anki.ankiVersion} · ${status.anki.profile}`;
+    return {
+      chip: { tone: 'success', text },
+      detail: { tone: 'success', text },
+    };
   }
-]`,
-  csv: 'target,frontExample,meaning,category,irregularForms,nativePronunciation,spanishPronunciation,examples,chunks,usageNote,alternatives,spanishTranslation\n"awkward","I felt awkward asking for help.",...\nList cells contain JSON arrays with CSV quotes escaped.',
-  tsv: 'target<TAB>frontExample<TAB>meaning<TAB>category<TAB>irregularForms<TAB>nativePronunciation<TAB>spanishPronunciation<TAB>examples<TAB>chunks<TAB>usageNote<TAB>alternatives<TAB>spanishTranslation\nList cells contain JSON arrays.',
-};
+  return {
+    chip: { tone: 'warning', text: 'Anki is unavailable' },
+    detail: {
+      tone: 'warning',
+      text: 'Anki is unavailable. Start Anki with the supported AnkiConnect add-on, then refresh.',
+    },
+  };
+}
+
+function SavedCards({
+  workspace,
+  failed,
+  onRetry,
+}: {
+  workspace: Workspace | null;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <>
+      {failed ? (
+        <p role="alert" className="status error">
+          Saved workspace could not be loaded. You can still preview cards.{' '}
+          <button type="button" className="secondary" onClick={onRetry}>
+            Retry loading saved cards
+          </button>
+        </p>
+      ) : null}
+      <section aria-labelledby="saved-heading">
+        <h2 id="saved-heading">Saved pending cards</h2>
+        <p>
+          {workspace
+            ? `${workspace.cards.length} card(s) saved locally`
+            : failed
+              ? 'Saved cards are unavailable.'
+              : 'Loading workspace…'}
+        </p>
+        <ul>
+          {workspace?.cards.map((card) => (
+            <li key={card.id}>{String(card.fields.target)}</li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
 
 export function App() {
   const [status, setStatus] = useState<LocalWebStatus | null>(null);
@@ -83,15 +96,14 @@ export function App() {
   const [audioRefreshVersion, setAudioRefreshVersion] = useState(0);
   const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
   const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
+  const [cardDirty, setCardDirty] = useState(false);
   const [workspaceError, setWorkspaceError] = useState(false);
-  const [format, setFormat] = useState<ImportRequest['format']>('paste');
-  const [source, setSource] = useState('');
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [previewInput, setPreviewInput] = useState<ImportRequest | null>(null);
-  const fileReadVersion = useRef(0);
-  const [selected, setSelected] = useState<number[]>([]);
-  const [importError, setImportError] = useState('');
-  const [working, setWorking] = useState(false);
+  // A new object on every navigation, so focus moves even within one view.
+  const [navigation, setNavigation] = useState<{
+    view: View;
+    focusId: string | null;
+  }>({ view: 'cards', focusId: null });
+  const view = navigation.view;
 
   const refresh = useCallback(async () => {
     if (updateNavigationBlocked) return;
@@ -110,7 +122,6 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
-
     void getLocalWebStatus()
       .then((nextStatus) => {
         if (!cancelled) setStatus(nextStatus);
@@ -121,7 +132,6 @@ export function App() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -144,6 +154,11 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (navigation.focusId)
+      document.getElementById(navigation.focusId)?.focus();
+  }, [navigation]);
+
   async function retryWorkspace() {
     setWorkspaceError(false);
     try {
@@ -153,358 +168,119 @@ export function App() {
     }
   }
 
-  async function inspect() {
-    setWorking(true);
-    setImportError('');
-    const input = { format, text: source };
-    try {
-      const result = await previewCards(input);
-      setPreview(result);
-      setPreviewInput(input);
-      setSelected(
-        result.entries
-          .filter((entry) => entry.fields && !entry.issues.length)
-          .map((entry) => entry.index),
-      );
-    } catch {
-      setImportError(
-        'Could not preview this input. Check its format and size.',
-      );
-    } finally {
-      setWorking(false);
-    }
+  const navigationBlocked = cardDirty || updateNavigationBlocked;
+  function navigate(next: View, focusId = `${next}-view-heading`) {
+    if (!navigationBlocked) setNavigation({ view: next, focusId });
   }
-
-  async function save() {
-    if (
-      !previewInput ||
-      previewInput.format !== format ||
-      previewInput.text !== source
-    )
-      return;
-    setWorking(true);
-    setImportError('');
-    try {
-      const result = await saveCards(previewInput, selected);
-      setWorkspace(result);
-      setPreview(null);
-      setPreviewInput(null);
-      setSource('');
-      setSelected([]);
-    } catch {
-      setImportError(
-        'Could not save the selected cards. Review the input and try again.',
-      );
-    } finally {
-      setWorking(false);
-    }
-  }
+  const bumpAudio = () => setAudioRefreshVersion((value) => value + 1);
 
   const anki = status?.anki;
   // null while the status is unknown, so no reason blames Anki prematurely.
   const ankiConnected = loading || failed ? null : anki?.status === 'connected';
-  const connection: Notice = failed
-    ? { tone: 'error', text: 'The local server returned an invalid response.' }
-    : loading
-      ? { tone: 'info', text: 'Checking the local server and Anki…' }
-      : anki?.status === 'connected'
-        ? {
-            tone: 'success',
-            text: `Connected to Anki ${anki.ankiVersion} · ${anki.profile}`,
-          }
-        : {
-            tone: 'warning',
-            text: 'Anki is unavailable. Start Anki with the supported AnkiConnect add-on, then refresh.',
-          };
-  const visiblePreview =
-    previewInput?.format === format && previewInput.text === source
-      ? preview
-      : null;
+  const deckId = ankiConnected ? selectedDeckId : '';
+  const { chip, detail } = connectionNotices(status, loading, failed);
+  const noteOpenForUpdate =
+    editingDeckId !== null && editingDeckId === selectedDeckId;
+
   return (
-    <main>
-      <header>
-        <p className="eyebrow">Anki Vocabulary Studio</p>
-        <h1>Card and audio workspace</h1>
-        <p className="intro">
-          Connect to Anki, choose a deck, and prepare reviewed cards locally.
-        </p>
-      </header>
-
-      <section aria-labelledby="connection-heading">
-        <div className="section-heading">
-          <div>
-            <p className="step">Foundation</p>
-            <h2 id="connection-heading">Anki connection</h2>
-          </div>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => void refresh()}
-            disabled={loading || updateNavigationBlocked}
-          >
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-
-        <StatusMessage notice={connection} />
-
-        {anki?.status === 'connected' ? (
-          <label>
-            Destination deck
-            <select
-              value={selectedDeckId}
-              disabled={updateNavigationBlocked}
-              onChange={(event) => {
-                setSelectedDeckId(event.target.value);
-                setEditingDeckId(null);
-              }}
-              aria-describedby="deck-help"
-            >
-              <option value="" disabled>
-                Select a deck
-              </option>
-              {anki.decks.map((deck) => (
-                <option
-                  key={deck.id}
-                  value={deck.id}
-                  disabled={deck.kind === 'filtered'}
-                >
-                  {deck.name}
-                  {deck.kind === 'filtered' ? ' (filtered)' : ''}
-                </option>
-              ))}
-            </select>
-            <span id="deck-help">
-              Choose a normal deck for delivery. Filtered decks cannot receive
-              newly created notes. Sending requires a separate preview and
-              confirmation.
-            </span>
-          </label>
-        ) : null}
-      </section>
-
-      <SpeechSettings
-        onChanged={() => setAudioRefreshVersion((value) => value + 1)}
+    <div className="app-shell">
+      <AppHeader
+        connection={chip}
+        onOpenConnection={() => navigate('settings', 'connection-heading')}
+        decks={anki?.status === 'connected' ? anki.decks : null}
+        selectedDeckId={selectedDeckId}
+        onSelectDeck={(id) => {
+          setSelectedDeckId(id);
+          setEditingDeckId(null);
+        }}
+        deckLocked={updateNavigationBlocked}
+        onImport={() => navigate('cards', 'import-heading')}
+        navigationBlocked={navigationBlocked}
       />
-
-      <section aria-labelledby="import-heading">
-        <p className="step">AV-029</p>
-        <h2 id="import-heading">Import cards</h2>
-        <p>
-          Prepare cards while Anki is closed. Preview each card before saving it
-          locally.
-        </p>
-        <label>
-          Input format
-          <select
-            value={format}
-            onChange={(event) => {
-              fileReadVersion.current++;
-              setFormat(event.target.value as ImportRequest['format']);
-              setPreview(null);
-            }}
-          >
-            <option value="paste">
-              Official card text (separate cards with ---)
-            </option>
-            <option value="json">JSON array</option>
-            <option value="csv">CSV</option>
-            <option value="tsv">TSV</option>
-          </select>
-        </label>
-        <label>
-          Card text or file contents
-          <textarea
-            rows={12}
-            value={source}
-            onChange={(event) => {
-              fileReadVersion.current++;
-              setSource(event.target.value);
-              setPreview(null);
-            }}
-            placeholder={importPlaceholders[format]}
-          />
-        </label>
-        <label>
-          Or choose a UTF-8 file
-          <input
-            type="file"
-            accept=".txt,.json,.csv,.tsv,text/plain,application/json,text/csv"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              const readVersion = ++fileReadVersion.current;
-              if (file.size > 2_000_000) {
-                setImportError('File is larger than 2 MB.');
-                return;
-              }
-              const extension = file.name.toLowerCase().split('.').pop();
-              setFormat(
-                extension === 'json' ||
-                  extension === 'csv' ||
-                  extension === 'tsv'
-                  ? extension
-                  : 'paste',
-              );
-              void file
-                .text()
-                .then((text) => {
-                  if (fileReadVersion.current !== readVersion) return;
-                  setSource(text);
-                  setPreview(null);
-                  setImportError('');
-                })
-                .catch(() => {
-                  if (fileReadVersion.current === readVersion)
-                    setImportError('Could not read this file.');
-                });
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          disabled={working || !source.trim()}
-          onClick={() => void inspect()}
-        >
-          Preview import
-        </button>
-        <DisabledReason
-          reason={
-            working || source.trim()
-              ? null
-              : 'Paste card text or choose a file first.'
+      <div className="app-body">
+        <NavigationRail
+          view={view}
+          onNavigate={(next) => navigate(next)}
+          blockedReason={
+            navigationBlocked
+              ? 'Save or discard your edits before switching views.'
+              : null
           }
         />
-        {importError ? (
-          <p role="alert" className="status error">
-            {importError}
-          </p>
-        ) : null}
-        {workspaceError ? (
-          <p role="alert" className="status error">
-            Saved workspace could not be loaded. You can still preview cards.
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void retryWorkspace()}
-            >
-              Retry loading saved cards
-            </button>
-          </p>
-        ) : null}
-        {visiblePreview ? (
-          <div aria-label="Import preview">
-            <h3>{visiblePreview.entries.length} detected card(s)</h3>
-            {visiblePreview.entries.map((entry) => (
-              <div className="import-entry" key={entry.index}>
-                <label>
-                  <input
-                    type="checkbox"
-                    disabled={!!entry.issues.length}
-                    checked={selected.includes(entry.index)}
-                    onChange={(event) =>
-                      setSelected((prior) =>
-                        event.target.checked
-                          ? [...prior, entry.index]
-                          : prior.filter((value) => value !== entry.index),
-                      )
-                    }
-                  />{' '}
-                  Card {entry.index}:{' '}
-                  {typeof entry.fields?.target === 'string'
-                    ? entry.fields.target
-                    : 'Needs attention'}
-                </label>
-                {entry.issues.map((issue, index) => (
-                  <p key={index} className="issue">
-                    {issue.path ? `${issue.path}: ` : ''}
-                    {issue.message}
-                  </p>
-                ))}
-                <details>
-                  <summary>Original source</summary>
-                  <pre>{entry.originalText}</pre>
-                </details>
-              </div>
-            ))}
-            <button
-              type="button"
-              disabled={working || !selected.length}
-              onClick={() => void save()}
-            >
-              Save selected cards
-            </button>
-            <DisabledReason
-              reason={
-                working || selected.length
-                  ? null
-                  : 'Select at least one valid card to save.'
-              }
-            />
-          </div>
-        ) : null}
-      </section>
-
-      <section aria-labelledby="saved-heading">
-        <h2 id="saved-heading">Saved pending cards</h2>
-        <p>
-          {workspace
-            ? `${workspace.cards.length} card(s) saved locally`
-            : workspaceError
-              ? 'Saved cards are unavailable.'
-              : 'Loading workspace…'}
-        </p>
-        <ul>
-          {workspace?.cards.map((card) => (
-            <li key={card.id}>{String(card.fields.target)}</li>
-          ))}
-        </ul>
-      </section>
-
-      {workspace ? (
-        <>
-          <QueueAudio
-            workspace={workspace}
-            onUpdated={() => setAudioRefreshVersion((value) => value + 1)}
-          />
-          <ExistingNotesPanel
-            key={selectedDeckId}
-            ankiConnected={ankiConnected}
-            workspace={workspace}
-            deckId={ankiConnected ? selectedDeckId : ''}
-            onChange={setWorkspace}
-            onEditing={(editing) =>
-              setEditingDeckId(editing ? selectedDeckId : null)
-            }
-            audioRefreshVersion={audioRefreshVersion}
-            onAudioChanged={() => setAudioRefreshVersion((value) => value + 1)}
-            onNavigationBlocked={setUpdateNavigationBlocked}
-          />
-          {editingDeckId !== selectedDeckId ? (
-            <CardReview
+        <main>
+          <div className="view" hidden={view !== 'cards'}>
+            <h1 id="cards-view-heading" tabIndex={-1}>
+              Cards
+            </h1>
+            <ImportCards onSaved={setWorkspace} />
+            <SavedCards
               workspace={workspace}
-              onChange={setWorkspace}
-              audioRefreshVersion={audioRefreshVersion}
-              onAudioChanged={() =>
-                setAudioRefreshVersion((value) => value + 1)
-              }
+              failed={workspaceError}
+              onRetry={() => void retryWorkspace()}
             />
-          ) : null}
-          <DeliveryPanel
-            workspace={workspace}
-            ankiConnected={ankiConnected}
-            deckId={ankiConnected ? selectedDeckId : ''}
-          />
-        </>
-      ) : null}
+            {workspace ? (
+              <>
+                <QueueAudio workspace={workspace} onUpdated={bumpAudio} />
+                {noteOpenForUpdate ? (
+                  <p className="status">
+                    A delivered note is open for updating in In Anki. Finish or
+                    close it there to review pending cards.
+                  </p>
+                ) : (
+                  <CardReview
+                    workspace={workspace}
+                    onChange={setWorkspace}
+                    audioRefreshVersion={audioRefreshVersion}
+                    onAudioChanged={bumpAudio}
+                    onDirtyChange={setCardDirty}
+                  />
+                )}
+                <DeliveryPanel
+                  workspace={workspace}
+                  ankiConnected={ankiConnected}
+                  deckId={deckId}
+                />
+              </>
+            ) : null}
+          </div>
 
-      <section className="next" aria-labelledby="next-heading">
-        <h2 id="next-heading">Next workspace step</h2>
-        <p>
-          Review delivery and update results, then verify the complete five-card
-          workflow in the isolated Anki collection.
-        </p>
-      </section>
-    </main>
+          <div className="view" hidden={view !== 'anki'}>
+            <h1 id="anki-view-heading" tabIndex={-1}>
+              In Anki
+            </h1>
+            {workspace ? (
+              <ExistingNotesPanel
+                key={selectedDeckId}
+                ankiConnected={ankiConnected}
+                workspace={workspace}
+                deckId={deckId}
+                onChange={setWorkspace}
+                onEditing={(editing) =>
+                  setEditingDeckId(editing ? selectedDeckId : null)
+                }
+                audioRefreshVersion={audioRefreshVersion}
+                onAudioChanged={bumpAudio}
+                onNavigationBlocked={setUpdateNavigationBlocked}
+              />
+            ) : (
+              <p>Loading workspace…</p>
+            )}
+          </div>
+
+          <div className="view" hidden={view !== 'settings'}>
+            <h1 id="settings-view-heading" tabIndex={-1}>
+              Settings
+            </h1>
+            <ConnectionSettings
+              detail={detail}
+              loading={loading}
+              blocked={updateNavigationBlocked}
+              onRefresh={() => void refresh()}
+            />
+            <SpeechSettings onChanged={bumpAudio} />
+          </div>
+        </main>
+      </div>
+    </div>
   );
 }

@@ -168,6 +168,13 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button[aria-disabled='true']:not(.chip-button) {
+  border-color: var(--color-disabled);
+  color: var(--color-on-disabled);
+  background: var(--color-disabled);
+  cursor: not-allowed;
+}
+
 .disabled-reason {
   margin: var(--space-2) 0;
   color: var(--color-text-muted);
@@ -185,17 +192,17 @@ button:disabled {
   font-weight: var(--font-weight-label);
 }
 
-.status.success {
+:is(.status, .status-chip).success {
   color: var(--color-success-text);
   background: var(--color-success-surface);
 }
 
-.status.warning {
+:is(.status, .status-chip).warning {
   color: var(--color-warning-text);
   background: var(--color-warning-surface);
 }
 
-.status.error {
+:is(.status, .status-chip).error {
   color: var(--color-error-text);
   background: var(--color-error-surface);
 }
@@ -314,17 +321,126 @@ pre {
   white-space: pre-wrap;
 }
 
+/* Application shell: header on top, rail beside a scrolling content area. */
+.app-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.app-name {
+  margin: 0;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-strong);
+}
+
+/* Tone colors come from the shared status rules above. */
+.status-chip {
+  margin-right: auto;
+  border-radius: var(--radius-pill);
+  color: var(--color-info-text);
+  background: var(--color-info-surface);
+}
+
+.chip-button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-color: currentcolor;
+  color: inherit;
+  background: inherit;
+  font-weight: var(--font-weight-label);
+}
+
+.deck-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.deck-picker select {
+  width: auto;
+  min-width: 200px;
+  min-height: 40px;
+}
+
+.deck-picker span {
+  flex-basis: 100%;
+}
+
+.app-body {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.rail {
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-3);
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+}
+
+.rail ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-item {
+  width: 100%;
+  border-radius: var(--radius-small);
+  text-align: left;
+}
+
+.rail-item:not(:disabled) {
+  border-color: transparent;
+  color: var(--color-text);
+  background: transparent;
+}
+
+.rail-item[aria-current='page'] {
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  font-weight: var(--font-weight-label);
+}
+
+/* Only the content scrolls, so the header and rail stay in place. */
 main {
-  width: min(920px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: clamp(40px, 8vw, 88px) 0;
+  overflow-y: auto;
+  padding: var(--space-5) max(var(--space-4), calc((100% - 920px) / 2))
+    var(--space-6);
 }
 
-header {
-  max-width: 720px;
+.view > h1 {
+  margin: var(--space-2) 0 0;
+  font-size: 1.8rem;
 }
 
-.eyebrow,
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .step {
   margin: 0 0 var(--space-2);
   color: var(--color-accent);
@@ -332,20 +448,6 @@ header {
   font-weight: var(--font-weight-strong);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-
-h1 {
-  margin: 0;
-  font-size: clamp(2.3rem, 7vw, 4.4rem);
-  line-height: 1.02;
-  letter-spacing: -0.045em;
-}
-
-.intro {
-  margin: 20px 0 0;
-  color: var(--color-text-muted);
-  font-size: 1.15rem;
-  line-height: 1.65;
 }
 
 section {
@@ -369,17 +471,6 @@ h2 {
   font-size: 1.3rem;
 }
 
-.next {
-  background: var(--color-surface-subtle);
-  box-shadow: none;
-}
-
-.next p {
-  margin: 10px 0 0;
-  color: var(--color-text-muted);
-  line-height: 1.6;
-}
-
 @media (max-width: 540px) {
   .section-heading {
     align-items: flex-start;
@@ -387,5 +478,46 @@ h2 {
   }
   .review-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phone width: the page scrolls normally and the rail becomes a bottom bar. */
+@media (max-width: 640px) {
+  html {
+    scroll-padding-bottom: 140px;
+  }
+  .app-shell,
+  .app-body {
+    display: block;
+    height: auto;
+  }
+  .app-header {
+    padding: var(--space-2) var(--space-4);
+  }
+  .deck-picker select {
+    width: 100%;
+    min-width: 0;
+  }
+  .rail {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    overflow: visible;
+    padding: var(--space-2) var(--space-3);
+    border-top: 1px solid var(--color-border);
+    border-right: 0;
+  }
+  .rail ul {
+    flex-direction: row;
+  }
+  .rail li {
+    flex: 1;
+  }
+  .rail-item {
+    text-align: center;
+  }
+  main {
+    overflow: visible;
+    padding-bottom: 140px;
   }
 }

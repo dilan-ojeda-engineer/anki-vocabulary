@@ -52,7 +52,7 @@ flowchart LR
 
 | Change                         | Location                                                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| New screen or UI part          | A component in `src/web/src`. Data comes only through `api.ts`.                                                                 |
+| New screen or UI part          | A component in `src/web/src`, placed in one of the views in `App.tsx` (Cards, In Anki, Settings). Data comes only through `api.ts`. |
 | New command or query           | Schema in `src/shared`, route in `src/server/http.ts`, method on the owning service, client function in `api.ts`, unit tests. |
 | New business rule              | The owning server service. Use a pure function in `src/shared` only when both sides need it.                                    |
 | New external system            | An adapter behind an interface (Anki clients in `src/integrations`, speech adapters in `src/server`) plus a fake for tests.    |
@@ -74,4 +74,4 @@ On November 15, 2026, 17 files already exceeded the size or complexity limits. T
 
 - `src/server/http.ts`: one request handler with complexity 155. Split it into one handler per route.
 - `src/server/delivery-service.ts` (897 lines) and `src/server/note-update-service.ts` (785 lines).
-- The large web components (`App.tsx`, `CardReview.tsx`, `ExistingNotesPanel.tsx`), which AV-041 to AV-046 replace.
+- The large web components (`CardReview.tsx`, `ExistingNotesPanel.tsx`), which AV-043 to AV-046 replace. `App.tsx` was split in AV-042 and now meets the limits.

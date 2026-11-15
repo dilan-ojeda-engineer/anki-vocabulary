@@ -277,9 +277,9 @@ export function ExistingNotesPanel({
     <section aria-labelledby="existing-notes-heading">
       <h2 id="existing-notes-heading">Update existing Anki notes</h2>
       <p>
-        Choose a deck above, then load a previously delivered English Coach
-        note. Updates keep the existing note and card. Other note types and
-        untracked collections require a separate mapping workflow.
+        Choose a deck in the header, then load a previously delivered English
+        Coach note. Updates keep the existing note and card. Other note types
+        and untracked collections require a separate mapping workflow.
       </p>
       <button
         type="button"
@@ -293,9 +293,9 @@ export function ExistingNotesPanel({
           busy || ankiConnected === null
             ? null
             : !ankiConnected
-              ? 'Anki is not running. Start Anki, then refresh the connection.'
+              ? 'Anki is not running. Start Anki, then refresh it in Settings.'
               : !deckId
-                ? 'Choose a deck above.'
+                ? 'Choose a deck in the header.'
                 : null
         }
       />
