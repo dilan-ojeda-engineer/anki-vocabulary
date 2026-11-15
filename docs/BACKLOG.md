@@ -4,7 +4,7 @@
 
 **Date:** November 15, 2026
 
-**Status:** AV-028 through AV-036 are the current local-web implementation sequence. AV-037 through AV-039 are deferred local-web follow-ups requested by the owner. AV-040 through AV-048 are a proposed UI redesign drafted from the Option B mockup; they are not assigned or started. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037 through AV-039 are deferred local-web follow-ups requested by the owner. AV-040 through AV-048 are a proposed UI redesign drafted from the Option B mockup; they are not assigned or started. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -12,15 +12,15 @@ The owner accepted the [local web direction and initial requirements](LOCAL_WEB_
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-028 | Read-only loopback web foundation with Anki status and deck discovery | P0 / foundation | In review; automated and live connected-Anki checks recorded, human acceptance pending | Unassigned / Unassigned | Reuses AV-002 tooling and AV-004 Anki contracts |
-| AV-029 | Paste/import English Coach cards and save the pending queue locally for offline use | P0 / import | In review; implementation and local checks recorded, human acceptance pending | Unassigned / Unassigned | AV-028; accepted import fixtures and local store requirements |
-| AV-030 | Review, edit, include/exclude, copy, and preview cards one by one | P0 / review | In review; implementation and local checks recorded, human acceptance pending | Unassigned / Unassigned | AV-029; English Coach profile/template |
-| AV-031 | Enforce exact-revision content approval outside React and invalidate it on edits | P0 / safety | In review; controlled checks recorded, human acceptance pending | Unassigned / Unassigned | AV-030; relevant AV-003 contracts |
-| AV-032 | Extract and select target/front/additional-example audio items | P0 / audio preparation | In review; implementation and controlled checks recorded, human acceptance pending | Unassigned / Unassigned | AV-031; English Coach audio-field rules |
-| AV-033 | Generate, cache, play, compare, and retry audio individually or in batches | P0 / audio | In review; controlled and one-item live evidence recorded, human acceptance pending | Unassigned / Unassigned | AV-032; selected TTS provider/voice and confirmed allowance |
-| AV-034 | Create approved English Coach notes with audio in an explicitly selected Anki deck | P0 / delivery | In review; controlled and live disposable-Anki evidence recorded, human acceptance pending | Unassigned / Unassigned | AV-028, AV-031, AV-033; disposable Anki profile |
-| AV-035 | Load supported notes and safely update fields or replace one audio placement in place | P0 / update | Owner workflow verified; commit and merge authorized | Unassigned / Unassigned | AV-034; stable identity and reconciliation evidence from AV-004 |
-| AV-036 | Demonstrate and accept the complete five-card local workflow | P0 / acceptance gate | In review; engineering evidence recorded, owner approved five cards and 30 clips; final milestone disposition pending | Unassigned / Unassigned | AV-029 through AV-035 |
+| AV-028 | Read-only loopback web foundation with Anki status and deck discovery | P0 / foundation | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | Reuses AV-002 tooling and AV-004 Anki contracts |
+| AV-029 | Paste/import English Coach cards and save the pending queue locally for offline use | P0 / import | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-028; accepted import fixtures and local store requirements |
+| AV-030 | Review, edit, include/exclude, copy, and preview cards one by one | P0 / review | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-029; English Coach profile/template |
+| AV-031 | Enforce exact-revision content approval outside React and invalidate it on edits | P0 / safety | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-030; relevant AV-003 contracts |
+| AV-032 | Extract and select target/front/additional-example audio items | P0 / audio preparation | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-031; English Coach audio-field rules |
+| AV-033 | Generate, cache, play, compare, and retry audio individually or in batches | P0 / audio | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-032; selected TTS provider/voice and confirmed allowance |
+| AV-034 | Create approved English Coach notes with audio in an explicitly selected Anki deck | P0 / delivery | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-028, AV-031, AV-033; disposable Anki profile |
+| AV-035 | Load supported notes and safely update fields or replace one audio placement in place | P0 / update | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-034; stable identity and reconciliation evidence from AV-004 |
+| AV-036 | Demonstrate and accept the complete five-card local workflow | P0 / acceptance gate | Done; accepted by the owner on November 15, 2026 | Unassigned / Unassigned | AV-029 through AV-035 |
 
 Only one of these tasks should be treated as the active implementation task unless the team explicitly coordinates parallel work. A task becomes Done only after its acceptance evidence is reviewed and accepted; a passing implementation review alone is not product acceptance.
 
@@ -267,6 +267,8 @@ AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the 
 - Demonstrate offline import/edit/audio preparation and recovery after a server restart, then reconnect Anki and confirm that no queued item is sent until the user explicitly initiates delivery.
 
 **AV-036 evidence update (November 4, 2026):** A repeatable integrated test covers five valid cards plus an invalid entry, offline review/edit/approval, correct speech extraction, single/missing audio generation, injected quota failure and restart/resume, reconnect without automatic sending, duplicate-free nested-deck delivery, and one immutable clip replacement on a studied fixture. Final checks passed 156 tests and both builds. An isolated real run generated 30 current Sarah clips (14 cache matches, 16 new requests/681 characters), created five notes in the existing disposable nested deck, repeated delivery unchanged, and replaced one target clip for seven additional characters while preserving identity/scheduling/history and old media. The real offline check denied transport while Anki stayed open; physical process closure is not claimed. AI editorial review and code review are recorded separately from the owner's November 4 approval: all five cards look correct and useful, and all 30 current clips are clear and match the text. See [AV-036 acceptance evidence](evidence/AV-036-five-card-workflow.md). Commit and merge are authorized by the owner; final board disposition remains with the owner. No next task is started.
+
+**Acceptance (November 15, 2026):** The owner accepted AV-028 through AV-036, closing the five-card local workflow milestone. Limitations recorded in each task's evidence remain as stated (for example, filtered-deck discovery and physical Anki closure were not observed live); acceptance does not convert them into verified behavior.
 
 ## Historical Electron-first backlog
 
