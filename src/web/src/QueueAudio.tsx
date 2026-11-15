@@ -5,6 +5,7 @@ import type {
   AudioPreflight,
 } from '../../shared/audio-generation';
 import { prepareAudio, generateAudio, AudioRequestError } from './api';
+import { isApproved } from './cardStatus';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 import { hasBlockingAudioFailure } from '../../shared/audio-generation';
@@ -28,10 +29,7 @@ export function QueueAudio({
   const [message, setMessage] = useState<Notice | null>(null);
   const stopRequested = useRef(false);
   const eligible = workspace.cards.filter(
-    (card) =>
-      card.included &&
-      card.approval?.revision === card.revision &&
-      card.approval.contentHash === card.contentHash,
+    (card) => card.included && isApproved(card),
   );
   const signature = JSON.stringify(
     workspace.cards.map((card) => [

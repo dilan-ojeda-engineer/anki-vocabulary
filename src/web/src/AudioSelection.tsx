@@ -180,7 +180,9 @@ export function AudioSelection({
 
   return (
     <div className="audio-selection" aria-labelledby="audio-selection-heading">
-      <h3 id="audio-selection-heading">Audio items</h3>
+      <h3 id="audio-selection-heading" tabIndex={-1}>
+        Audio items
+      </h3>
       <p>
         Choose audio items, review the batch details, then generate. Listen to
         each clip before delivery.

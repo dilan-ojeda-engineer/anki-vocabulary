@@ -77,7 +77,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-036 |
 | AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040 |
 | AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040, AV-041 |
-| AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
 | AV-045 | Import panel opened from the header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042, AV-043 |
@@ -133,6 +133,17 @@ Implementation evidence on November 15, 2026:
 - Approve only a saved, valid revision through the existing server check. Show the reason when approval is unavailable.
 - Provide Previous/Next and keyboard shortcuts (←/→, E, Ctrl+S, Ctrl+Enter, Esc). No shortcut sends to Anki.
 - Verify with AV-040 plus tests for filters, unsaved-edit protection, and approval invalidation.
+
+Implementation evidence on November 15, 2026:
+- New: `CardWorkspace.tsx` (list beside detail), `CardList.tsx` (search, filters with live counts, rows with status and audio readiness), `cardStatus.ts` (stage rules), `cardShortcuts.ts` (key mapping), and `useCardProgress.ts`.
+- Stages: To review means not approved for the current revision or excluded. Audio means approved, but the selected clips are not all generated. Ready means every selected clip is generated. Sent means Anki has the current revision: a completed delivery receipt, or a completed In Anki update, which records the revision it wrote. At the owner's request (November 15, 2026), a sent card that is edited later moves to a separate "Changed after sending" stage with its own filter and count. It says that Anki still has the sent version and that In Anki updates it, and it never offers a send the server would reject. After an In Anki update it returns to Sent.
+- `useCardProgress.ts` reads delivery receipts and approved cards' audio reviews (read-only). It asks again only for cards whose revision or selection changed, or whose selected clips are unfinished when audio work happens. Bursts are coalesced into one round after 300 ms, summaries for older content are ignored, and receipts are re-read whenever Cards becomes visible. A failed review shows "Audio status unavailable". A bulk read-only summary endpoint would remove the per-card requests; that would be a separate server task.
+- The detail shows the title, revision, note type, and stage, and a main action: Prepare audio or Go to sending, both of which only move focus. Sent cards show a notice.
+- Previous and Next follow the filtered list. The open card stays open when a filter hides it. Rows cannot be switched while edits are unsaved, and the list says why.
+- Shortcuts work only while Cards is visible and focus is in the card list or detail (not Import, the header, or Send), and arrow keys are left to audio players and text fields. Focus moves to the new card after Previous or Next. No shortcut sends anything.
+- The AV-040 browser tests pass with one step change (the review region is now "Card detail"). `card-workspace.spec.ts` adds 8 tests (counts through review, audio, ready, and sent; search; unsaved-edit protection; approval invalidation; shortcuts without sending; shortcuts inactive in other views; keys outside the workspace and on audio players; a sent card edited later appearing under "Changed after sending" and returning to Sent after an In Anki update). `tests/unit/card-status.test.ts` covers the stage and shortcut rules.
+- Known behavior kept from before: saving reopens the editor on the new revision, so the brief "Saved." message is replaced by the new revision number. Excluded cards count under To review and show "Excluded". The main content width is now 1200 px for every view.
+- Fake-provider checks only. The owner asked for the merge on November 15, 2026; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-044 — Per-card audio and batch bar
 

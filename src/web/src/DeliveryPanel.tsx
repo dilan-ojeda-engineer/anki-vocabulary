@@ -34,10 +34,13 @@ export function DeliveryPanel({
   workspace,
   deckId,
   ankiConnected,
+  onSent,
 }: {
   workspace: Workspace;
   deckId: string;
   ankiConnected: boolean | null;
+  /** Called after a send attempt so card statuses can refresh. */
+  onSent?: () => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<DeliveryPreview | null>(null);
@@ -136,6 +139,7 @@ export function DeliveryPanel({
             : 'Delivery was interrupted. Refresh saved receipts and prepare again to reconcile before retrying.',
       });
     } finally {
+      onSent?.();
       setBusy(false);
     }
   }
@@ -171,7 +175,9 @@ export function DeliveryPanel({
   }
   return (
     <section aria-labelledby="delivery-heading">
-      <h2 id="delivery-heading">Send cards to Anki</h2>
+      <h2 id="delivery-heading" tabIndex={-1}>
+        Send cards to Anki
+      </h2>
       <p>
         Choose saved cards and an existing normal deck in the header. Previewing
         does not change Anki. To change a delivered note, use In Anki.

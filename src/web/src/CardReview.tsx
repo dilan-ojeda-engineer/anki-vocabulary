@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Workspace } from '../../shared/card-import';
 import {
   cardSides,
@@ -16,11 +16,19 @@ import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Tone } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 import { AudioSelection } from './AudioSelection';
+import { cardShortcut, isTyping } from './cardShortcuts';
+import { isApproved, stageLabels } from './cardStatus';
+import type { CardStage } from './cardStatus';
 
 type Card = Workspace['cards'][number];
 
 export function CardReview({
   workspace,
+  cardId,
+  order,
+  onSelect,
+  stage,
+  shortcutsActive = false,
   onChange,
   audioRefreshVersion,
   onAudioChanged,
@@ -28,28 +36,46 @@ export function CardReview({
   updateMode = false,
 }: {
   workspace: Workspace;
+  cardId?: string | undefined;
+  /** Card ids for Previous/Next, usually the filtered list. */
+  order?: readonly string[];
+  onSelect?: (id: string) => void;
+  stage?: CardStage | undefined;
+  shortcutsActive?: boolean;
   onChange: (next: Workspace) => void;
   audioRefreshVersion: number;
   onAudioChanged?: (() => void) | undefined;
   onDirtyChange?: ((dirty: boolean) => void) | undefined;
   updateMode?: boolean;
 }) {
-  const [index, setIndex] = useState(0);
-  const card = workspace.cards[Math.min(index, workspace.cards.length - 1)];
+  const [focusOnOpen, setFocusOnOpen] = useState(false);
+  const card =
+    workspace.cards.find((item) => item.id === cardId) ?? workspace.cards[0];
   if (!card)
     return (
-      <section aria-labelledby="review-heading">
-        <h2 id="review-heading">Review cards</h2>
+      <section aria-label="Card detail">
+        <h2 id="review-heading">No cards yet</h2>
         <p>Import a card to begin individual review.</p>
       </section>
     );
+  const ids = order ?? workspace.cards.map((item) => item.id);
+  const position = ids.indexOf(card.id);
   return (
     <CardEditor
       key={`${card.id}:${card.revision}`}
       card={card}
-      index={index}
-      count={workspace.cards.length}
-      onNavigate={(next) => setIndex(next)}
+      position={position}
+      count={ids.length}
+      onStep={(offset) => {
+        const next = ids[position + offset];
+        if (!next) return;
+        setFocusOnOpen(true);
+        onSelect?.(next);
+      }}
+      focusOnOpen={focusOnOpen}
+      onFocused={() => setFocusOnOpen(false)}
+      stage={stage}
+      shortcutsActive={shortcutsActive && !updateMode}
       onChange={onChange}
       audioRefreshVersion={audioRefreshVersion}
       onAudioChanged={onAudioChanged}
@@ -61,9 +87,13 @@ export function CardReview({
 
 function CardEditor({
   card,
-  index,
+  position,
   count,
-  onNavigate,
+  onStep,
+  focusOnOpen,
+  onFocused,
+  stage,
+  shortcutsActive,
   onChange,
   audioRefreshVersion,
   onAudioChanged,
@@ -71,9 +101,14 @@ function CardEditor({
   updateMode,
 }: {
   card: Card;
-  index: number;
+  /** -1 when a filter or search hides the open card. */
+  position: number;
   count: number;
-  onNavigate: (index: number) => void;
+  onStep: (offset: -1 | 1) => void;
+  focusOnOpen: boolean;
+  onFocused: () => void;
+  stage: CardStage | undefined;
+  shortcutsActive: boolean;
   onChange: (next: Workspace) => void;
   audioRefreshVersion: number;
   onAudioChanged?: (() => void) | undefined;
@@ -123,9 +158,7 @@ function CardEditor({
   }, [dirty]);
   const edited =
     JSON.stringify(card.fields) !== JSON.stringify(card.originalFields);
-  const approved =
-    card.approval?.revision === card.revision &&
-    card.approval.contentHash === card.contentHash;
+  const approved = isApproved(card);
   const status: { label: string; tone: Tone } = !validation.success
     ? { label: 'Needs attention', tone: 'warning' }
     : !included
@@ -134,8 +167,16 @@ function CardEditor({
         ? { label: 'Approved', tone: 'success' }
         : edited || dirty
           ? { label: 'Edited', tone: 'warning' }
-          : { label: 'Ready', tone: 'info' };
+          : { label: 'Needs approval', tone: 'info' };
   const sides = validation.success ? cardSides(validation.data) : null;
+  const canSave =
+    (dirty || (updateMode && !approved)) && validation.success && !busy;
+  const canApprove =
+    !dirty && validation.success && included && !approved && !busy;
+  const canPrevious = position > 0 && !dirty;
+  const canNext = position < count - 1 && !dirty;
+  const rootRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   function changeField(
     key: string,
@@ -294,41 +335,96 @@ function CardEditor({
     }
   }
 
+  useEffect(() => {
+    if (!focusOnOpen) return;
+    headingRef.current?.focus();
+    onFocused();
+  }, [focusOnOpen, onFocused]);
+
+  // Re-registered each render so the handler sees current state.
+  useEffect(() => {
+    if (!shortcutsActive) return;
+    function onKey(event: KeyboardEvent) {
+      // Only from the card list or detail, so keys in Import, the header, or Send do nothing here.
+      const scope = rootRef.current?.closest('.card-workspace');
+      const inScope =
+        event.target === document.body ||
+        (event.target instanceof Node && !!scope?.contains(event.target));
+      if (!inScope) return;
+      const action = cardShortcut(event, isTyping(event.target));
+      if (!action) return;
+      if (action === 'leave-field') {
+        if (rootRef.current?.contains(event.target as Node))
+          headingRef.current?.focus();
+        return;
+      }
+      event.preventDefault();
+      if (action === 'save' && canSave) void save();
+      else if (action === 'approve' && canApprove) void approve();
+      else if (action === 'previous' && canPrevious) onStep(-1);
+      else if (action === 'next' && canNext) onStep(1);
+      else if (action === 'edit')
+        rootRef.current
+          ?.querySelector<HTMLElement>('.review-grid textarea')
+          ?.focus();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <section aria-labelledby="review-heading" className="review-section">
+    <section
+      ref={rootRef}
+      {...(updateMode
+        ? { 'aria-labelledby': 'review-heading' }
+        : { 'aria-label': 'Card detail' })}
+      className="review-section"
+    >
       <div className="section-heading">
         <div>
-          {!updateMode ? (
-            <p className="step">Card review and approval</p>
-          ) : null}
-          <h2 id="review-heading">
-            {updateMode ? '1. Edit card' : 'Review cards'}
+          <h2 id="review-heading" ref={headingRef} tabIndex={-1}>
+            {updateMode ? '1. Edit card' : String(card.fields.target)}
           </h2>
+          {!updateMode ? (
+            <p className="card-meta">
+              Revision {card.revision} · English Coach
+              {stage ? ` · ${stageLabels[stage]}` : ''}
+            </p>
+          ) : null}
         </div>
         <span className={`review-status ${status.tone}`}>{status.label}</span>
       </div>
+      {!updateMode ? <MainAction stage={dirty ? undefined : stage} /> : null}
       {!updateMode ? (
         <div className="review-navigation">
           <button
             type="button"
             className="secondary"
-            disabled={index === 0 || dirty}
-            onClick={() => onNavigate(index - 1)}
+            disabled={!canPrevious}
+            onClick={() => onStep(-1)}
           >
             Previous
           </button>
           <span>
-            Card {index + 1} of {count}
+            {position < 0
+              ? 'Hidden by the current filter'
+              : `Card ${position + 1} of ${count}`}
           </span>
           <button
             type="button"
             className="secondary"
-            disabled={index === count - 1 || dirty}
-            onClick={() => onNavigate(index + 1)}
+            disabled={!canNext}
+            onClick={() => onStep(1)}
           >
             Next
           </button>
         </div>
+      ) : null}
+      {!updateMode && shortcutsActive ? (
+        <p className="shortcut-help">
+          Keys: ← → change card · E edit · Ctrl+S save · Ctrl+Enter approve ·
+          Esc leave field
+        </p>
       ) : null}
       {dirty ? (
         <p role="status" className="status warning">
@@ -418,13 +514,7 @@ function CardEditor({
         </div>
       </div>
       <div className="review-actions">
-        <button
-          type="button"
-          disabled={
-            (!dirty && (!updateMode || approved)) || !validation.success || busy
-          }
-          onClick={() => void save()}
-        >
+        <button type="button" disabled={!canSave} onClick={() => void save()}>
           {updateMode ? 'Save and continue' : 'Save changes'}
         </button>
         <button
@@ -460,9 +550,7 @@ function CardEditor({
         {!updateMode ? (
           <button
             type="button"
-            disabled={
-              dirty || !validation.success || !included || approved || busy
-            }
+            disabled={!canApprove}
             onClick={() => void approve()}
           >
             {approved ? 'Approved' : 'Approve this revision'}
@@ -520,4 +608,39 @@ function CardEditor({
       ) : null}
     </section>
   );
+}
+
+/** The next step for the card's stage; never sends anything itself. */
+function MainAction({ stage }: { stage: CardStage | undefined }) {
+  const focus = (id: string) => document.getElementById(id)?.focus();
+  if (stage === 'audio')
+    return (
+      <button
+        type="button"
+        className="main-action"
+        onClick={() => focus('audio-selection-heading')}
+      >
+        Prepare audio
+      </button>
+    );
+  if (stage === 'ready')
+    return (
+      <button
+        type="button"
+        className="main-action"
+        onClick={() => focus('delivery-heading')}
+      >
+        Go to sending
+      </button>
+    );
+  if (stage === 'changed')
+    return (
+      <p className="status warning">
+        Changed after sending. Anki still has the sent version; use In Anki to
+        update that note.
+      </p>
+    );
+  if (stage === 'sent')
+    return <p className="status success">Sent to Anki for this revision.</p>;
+  return null;
 }

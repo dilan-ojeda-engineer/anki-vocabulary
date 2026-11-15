@@ -29,7 +29,7 @@ export async function importCards(page: Page, entries: unknown[]) {
 }
 
 export function reviewArea(page: Page) {
-  return page.getByRole('region', { name: 'Review cards' });
+  return page.getByRole('region', { name: 'Card detail' });
 }
 
 export async function approveCurrentCard(page: Page) {
@@ -77,8 +77,10 @@ export async function prepareDelivery(page: Page) {
   const boxes = reviewArea(page).getByRole('list').getByRole('checkbox');
   for (const box of await boxes.all()) {
     // Each click saves the selection on the server before the box updates.
+    // Boxes are disabled while the previous selection saves.
+    await expect(box).toBeEnabled();
     await box.click();
-    await expect(box).toBeChecked();
+    await expect(box).toBeChecked({ timeout: 10_000 });
   }
   await chooseDeck(page, 'English::Test');
   return previewDelivery(page, 'awkward');

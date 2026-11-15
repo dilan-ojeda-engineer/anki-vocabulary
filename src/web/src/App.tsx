@@ -3,7 +3,7 @@ import type { LocalWebStatus } from '../../shared/local-web';
 import type { Workspace } from '../../shared/card-import';
 import { getLocalWebStatus, getWorkspace } from './api';
 import { AppHeader } from './AppHeader';
-import { CardReview } from './CardReview';
+import { CardWorkspace } from './CardWorkspace';
 import { ConnectionSettings } from './ConnectionSettings';
 import { DeliveryPanel } from './DeliveryPanel';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
@@ -49,42 +49,26 @@ function connectionNotices(
   };
 }
 
-function SavedCards({
-  workspace,
+/** Shown only while the saved workspace loads or when loading failed. */
+function WorkspaceStatus({
+  loaded,
   failed,
   onRetry,
 }: {
-  workspace: Workspace | null;
+  loaded: boolean;
   failed: boolean;
   onRetry: () => void;
 }) {
-  return (
-    <>
-      {failed ? (
-        <p role="alert" className="status error">
-          Saved workspace could not be loaded. You can still preview cards.{' '}
-          <button type="button" className="secondary" onClick={onRetry}>
-            Retry loading saved cards
-          </button>
-        </p>
-      ) : null}
-      <section aria-labelledby="saved-heading">
-        <h2 id="saved-heading">Saved pending cards</h2>
-        <p>
-          {workspace
-            ? `${workspace.cards.length} card(s) saved locally`
-            : failed
-              ? 'Saved cards are unavailable.'
-              : 'Loading workspace…'}
-        </p>
-        <ul>
-          {workspace?.cards.map((card) => (
-            <li key={card.id}>{String(card.fields.target)}</li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
+  if (failed)
+    return (
+      <p role="alert" className="status error">
+        Saved workspace could not be loaded. You can still preview cards.{' '}
+        <button type="button" className="secondary" onClick={onRetry}>
+          Retry loading saved cards
+        </button>
+      </p>
+    );
+  return loaded ? null : <p>Loading workspace…</p>;
 }
 
 export function App() {
@@ -94,6 +78,7 @@ export function App() {
   const [failed, setFailed] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [audioRefreshVersion, setAudioRefreshVersion] = useState(0);
+  const [deliveryVersion, setDeliveryVersion] = useState(0);
   const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
   const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
   const [cardDirty, setCardDirty] = useState(false);
@@ -213,32 +198,36 @@ export function App() {
               Cards
             </h1>
             <ImportCards onSaved={setWorkspace} />
-            <SavedCards
-              workspace={workspace}
+            <WorkspaceStatus
+              loaded={!!workspace}
               failed={workspaceError}
               onRetry={() => void retryWorkspace()}
             />
             {workspace ? (
               <>
-                <QueueAudio workspace={workspace} onUpdated={bumpAudio} />
                 {noteOpenForUpdate ? (
                   <p className="status">
                     A delivered note is open for updating in In Anki. Finish or
                     close it there to review pending cards.
                   </p>
                 ) : (
-                  <CardReview
+                  <CardWorkspace
                     workspace={workspace}
                     onChange={setWorkspace}
                     audioRefreshVersion={audioRefreshVersion}
                     onAudioChanged={bumpAudio}
+                    deliveryVersion={deliveryVersion}
                     onDirtyChange={setCardDirty}
+                    dirty={cardDirty}
+                    active={view === 'cards'}
                   />
                 )}
+                <QueueAudio workspace={workspace} onUpdated={bumpAudio} />
                 <DeliveryPanel
                   workspace={workspace}
                   ankiConnected={ankiConnected}
                   deckId={deckId}
+                  onSent={() => setDeliveryVersion((value) => value + 1)}
                 />
               </>
             ) : null}
