@@ -12,6 +12,9 @@ import {
   updateCard,
   WorkspaceConflictError,
 } from './api';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Tone } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 import { AudioSelection } from './AudioSelection';
 
 type Card = Workspace['cards'][number];
@@ -91,7 +94,7 @@ function CardEditor({
     ),
   );
   const [included, setIncluded] = useState(card.included);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const validation = coachFieldSchema.safeParse(fields);
@@ -112,15 +115,15 @@ function CardEditor({
   const approved =
     card.approval?.revision === card.revision &&
     card.approval.contentHash === card.contentHash;
-  const status = !validation.success
-    ? 'Needs attention'
+  const status: { label: string; tone: Tone } = !validation.success
+    ? { label: 'Needs attention', tone: 'warning' }
     : !included
-      ? 'Excluded'
+      ? { label: 'Excluded', tone: 'info' }
       : approved && !dirty
-        ? 'Approved'
+        ? { label: 'Approved', tone: 'success' }
         : edited || dirty
-          ? 'Edited'
-          : 'Ready';
+          ? { label: 'Edited', tone: 'warning' }
+          : { label: 'Ready', tone: 'info' };
   const sides = validation.success ? cardSides(validation.data) : null;
 
   function changeField(
@@ -146,7 +149,7 @@ function CardEditor({
   async function save() {
     if (!validation.success) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setConflict(false);
     let saved: Workspace | null = null;
     try {
@@ -175,16 +178,20 @@ function CardEditor({
             ]),
         ),
       );
-      setMessage('Saved.');
+      setMessage({ tone: 'success', text: 'Saved.' });
     } catch (error) {
       if (saved) onChange(saved);
       if (error instanceof WorkspaceConflictError) {
         setConflict(true);
-        setMessage(
-          'This card changed in another tab. Your unsaved draft is still here. Copy it before refreshing the saved card.',
-        );
+        setMessage({
+          tone: 'warning',
+          text: 'This card changed in another tab. Your unsaved draft is still here. Copy it before refreshing the saved card.',
+        });
       } else {
-        setMessage('Could not save. Your unsaved edits are still here.');
+        setMessage({
+          tone: 'error',
+          text: 'Could not save. Your unsaved edits are still here.',
+        });
       }
     } finally {
       setBusy(false);
@@ -195,18 +202,19 @@ function CardEditor({
     if (!validation.success || dirty) return;
     try {
       await navigator.clipboard.writeText(cardText(card.fields));
-      setMessage('Card text copied.');
+      setMessage({ tone: 'success', text: 'Card text copied.' });
     } catch {
-      setMessage(
-        'Clipboard access failed. Select and copy the preview text instead.',
-      );
+      setMessage({
+        tone: 'error',
+        text: 'Clipboard access failed. Select and copy the preview text instead.',
+      });
     }
   }
 
   async function approve() {
     if (dirty || !validation.success || !included || approved) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setConflict(false);
     try {
       onChange(
@@ -215,15 +223,22 @@ function CardEditor({
           expectedContentHash: card.contentHash,
         }),
       );
-      setMessage('Approved for this exact revision.');
+      setMessage({
+        tone: 'success',
+        text: 'Approved for this exact revision.',
+      });
     } catch (error) {
       if (error instanceof WorkspaceConflictError) {
         setConflict(true);
-        setMessage(
-          'This card changed in another tab. Refresh the saved card before approving it.',
-        );
+        setMessage({
+          tone: 'warning',
+          text: 'This card changed in another tab. Refresh the saved card before approving it.',
+        });
       } else {
-        setMessage('Approval failed. Check the local server and try again.');
+        setMessage({
+          tone: 'error',
+          text: 'Approval failed. Check the local server and try again.',
+        });
       }
     } finally {
       setBusy(false);
@@ -236,11 +251,15 @@ function CardEditor({
     try {
       onChange(await getWorkspace());
       setConflict(false);
-      setMessage(
-        'Saved card refreshed. Review the current revision before approving.',
-      );
+      setMessage({
+        tone: 'info',
+        text: 'Saved card refreshed. Review the current revision before approving.',
+      });
     } catch {
-      setMessage('Could not refresh the saved card. Try again.');
+      setMessage({
+        tone: 'error',
+        text: 'Could not refresh the saved card. Try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -252,13 +271,15 @@ function CardEditor({
       await navigator.clipboard.writeText(
         JSON.stringify({ fields: validation.data, included }, null, 2),
       );
-      setMessage(
-        'Unsaved draft copied as JSON. Refresh when you are ready to discard it here.',
-      );
+      setMessage({
+        tone: 'success',
+        text: 'Unsaved draft copied as JSON. Refresh when you are ready to discard it here.',
+      });
     } catch {
-      setMessage(
-        'Clipboard access failed. Your unsaved draft remains visible.',
-      );
+      setMessage({
+        tone: 'error',
+        text: 'Clipboard access failed. Your unsaved draft remains visible.',
+      });
     }
   }
 
@@ -273,12 +294,13 @@ function CardEditor({
             {updateMode ? '1. Edit card' : 'Review cards'}
           </h2>
         </div>
-        <span className="review-status">{status}</span>
+        <span className={`review-status ${status.tone}`}>{status.label}</span>
       </div>
       {!updateMode ? (
         <div className="review-navigation">
           <button
             type="button"
+            className="secondary"
             disabled={index === 0 || dirty}
             onClick={() => onNavigate(index - 1)}
           >
@@ -289,6 +311,7 @@ function CardEditor({
           </span>
           <button
             type="button"
+            className="secondary"
             disabled={index === count - 1 || dirty}
             onClick={() => onNavigate(index + 1)}
           >
@@ -297,7 +320,7 @@ function CardEditor({
         </div>
       ) : null}
       {dirty ? (
-        <p role="status">
+        <p role="status" className="status warning">
           Unsaved edits. Save or discard before changing cards.
         </p>
       ) : null}
@@ -395,6 +418,7 @@ function CardEditor({
         </button>
         <button
           type="button"
+          className="secondary"
           disabled={!dirty || busy}
           onClick={() => {
             setFields(structuredClone(card.fields));
@@ -409,13 +433,14 @@ function CardEditor({
               ),
             );
             setIncluded(card.included);
-            setMessage('Unsaved edits discarded.');
+            setMessage({ tone: 'info', text: 'Unsaved edits discarded.' });
           }}
         >
           Discard edits
         </button>
         <button
           type="button"
+          className="secondary"
           disabled={dirty || !validation.success || busy}
           onClick={() => void copy()}
         >
@@ -433,12 +458,28 @@ function CardEditor({
           </button>
         ) : null}
       </div>
-      {message ? <p role="status">{message}</p> : null}
+      {!updateMode && (!approved || dirty) ? (
+        <DisabledReason
+          reason={
+            busy
+              ? null
+              : dirty
+                ? 'Save your changes first.'
+                : !validation.success
+                  ? 'Fix the fields marked above first.'
+                  : !included
+                    ? 'Include this card to approve it.'
+                    : null
+          }
+        />
+      ) : null}
+      <StatusMessage notice={message} />
       {conflict ? (
         <div>
           {dirty ? (
             <button
               type="button"
+              className="secondary"
               disabled={busy || !validation.success}
               onClick={() => void copyConflictedDraft()}
             >

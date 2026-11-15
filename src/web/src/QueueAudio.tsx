@@ -5,6 +5,8 @@ import type {
   AudioPreflight,
 } from '../../shared/audio-generation';
 import { prepareAudio, generateAudio, AudioRequestError } from './api';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 import { hasBlockingAudioFailure } from '../../shared/audio-generation';
 
 type PreparedCard = {
@@ -23,7 +25,7 @@ export function QueueAudio({
 }) {
   const [prepared, setPrepared] = useState<PreparedCard[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const stopRequested = useRef(false);
   const eligible = workspace.cards.filter(
     (card) =>
@@ -55,7 +57,7 @@ export function QueueAudio({
 
   async function prepare(mode: 'explicit' | 'missing') {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPrepared(null);
     const snapshotSignature = signature;
     stopRequested.current = false;
@@ -98,13 +100,18 @@ export function QueueAudio({
       setPreparedSignature(snapshotSignature);
       setPrepared(cards);
       if (!cards.length)
-        setMessage('No eligible audio items in the saved approved cards.');
+        setMessage({
+          tone: 'info',
+          text: 'No eligible audio items in the saved approved cards.',
+        });
     } catch (error) {
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Could not prepare the queue. Check free allowance, speech configuration, and approvals; try a smaller selection if needed.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Could not prepare the queue. Check free allowance, speech configuration, and approvals; try a smaller selection if needed.',
+      });
     } finally {
       setBusy(false);
     }
@@ -120,9 +127,10 @@ export function QueueAudio({
     try {
       for (const entry of snapshot) {
         if (stopRequested.current) break;
-        setMessage(
-          `Generating saved card ${completed + 1} of ${snapshot.length}: ${entry.target}`,
-        );
+        setMessage({
+          tone: 'info',
+          text: `Generating saved card ${completed + 1} of ${snapshot.length}: ${entry.target}`,
+        });
         const result = await generateAudio(entry.id, {
           ...entry.request,
           preflightId: entry.preview.id,
@@ -130,20 +138,23 @@ export function QueueAudio({
         completed++;
         onUpdated();
         if (hasBlockingAudioFailure(result, entry.request)) {
-          setMessage(
-            'Queue paused after a quota or configuration error. Completed clips are saved.',
-          );
+          setMessage({
+            tone: 'error',
+            text: 'Queue paused after a quota or configuration error. Completed clips are saved.',
+          });
           return;
         }
       }
-      setMessage(
-        `Processed ${completed} of ${snapshot.length} cards. Completed clips are saved; review failures and listen before delivery.`,
-      );
+      setMessage({
+        tone: 'info',
+        text: `Processed ${completed} of ${snapshot.length} cards. Completed clips are saved; review failures and listen before delivery.`,
+      });
     } catch {
       onUpdated();
-      setMessage(
-        'Queue stopped after a conflict, expired preview, or request failure. Completed clips remain saved. Prepare again to resume missing items.',
-      );
+      setMessage({
+        tone: 'error',
+        text: 'Queue stopped after a conflict, expired preview, or request failure. Completed clips remain saved. Prepare again to resume missing items.',
+      });
     } finally {
       setBusy(false);
     }
@@ -173,6 +184,11 @@ export function QueueAudio({
           Prepare selected audio in queue
         </button>
       </div>
+      <DisabledReason
+        reason={
+          eligible.length ? null : 'Approve at least one saved card first.'
+        }
+      />
       {visible?.length ? (
         <div className="card-side">
           <h3>Queue batch preview</h3>
@@ -209,6 +225,7 @@ export function QueueAudio({
           </button>
           <button
             type="button"
+            className="secondary"
             disabled={busy}
             onClick={() => setPrepared(null)}
           >
@@ -219,6 +236,7 @@ export function QueueAudio({
       {busy ? (
         <button
           type="button"
+          className="secondary"
           onClick={() => {
             stopRequested.current = true;
           }}
@@ -226,7 +244,7 @@ export function QueueAudio({
           Stop after current card
         </button>
       ) : null}
-      {message ? <p role="status">{message}</p> : null}
+      <StatusMessage notice={message} />
       <p>
         Each card is checked again before generation. Closing the browser stops
         queue orchestration; the current server request may finish. Prepare

@@ -7,13 +7,37 @@ import {
   sendDelivery,
   DeliveryRequestError,
 } from './api';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
+
+/** Why Preview is unavailable; null while the connection is still unknown. */
+function previewReason(
+  ankiConnected: boolean | null,
+  deckId: string,
+  selectedCount: number,
+): string | null {
+  if (ankiConnected === null) return null;
+  if (!ankiConnected)
+    return 'Anki is not running. Start Anki, then refresh the connection.';
+  if (!deckId) return 'Choose a destination deck above.';
+  return selectedCount ? null : 'Select at least one card.';
+}
+
+/** Why Confirm send is unavailable. */
+function sendReason(preview: DeliveryPreview, reviewed: boolean) {
+  if (!preview.items.some((item) => item.intent !== 'omit'))
+    return 'Nothing in this preview can be sent.';
+  return reviewed ? null : 'Confirm that you reviewed the cards and audio.';
+}
 
 export function DeliveryPanel({
   workspace,
   deckId,
+  ankiConnected,
 }: {
   workspace: Workspace;
   deckId: string;
+  ankiConnected: boolean | null;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<DeliveryPreview | null>(null);
@@ -22,7 +46,7 @@ export function DeliveryPanel({
   const [outcome, setOutcome] = useState<DeliveryItem[]>([]);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const signature = JSON.stringify([
     deckId,
     selected,
@@ -44,7 +68,10 @@ export function DeliveryPanel({
       })
       .catch(() => {
         if (!cancelled)
-          setMessage('Saved delivery receipts could not be loaded.');
+          setMessage({
+            tone: 'error',
+            text: 'Saved delivery receipts could not be loaded.',
+          });
       });
     return () => {
       cancelled = true;
@@ -52,7 +79,7 @@ export function DeliveryPanel({
   }, []);
   async function prepare() {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreview(null);
     setReviewed(false);
     setOutcome([]);
@@ -71,11 +98,13 @@ export function DeliveryPanel({
       setPreviewSignature(signature);
       setReceipts((await getDeliveryStatus()).items);
     } catch (error) {
-      setMessage(
-        error instanceof DeliveryRequestError
-          ? error.message
-          : 'Could not prepare delivery. Check Anki and the saved revisions.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof DeliveryRequestError
+            ? error.message
+            : 'Could not prepare delivery. Check Anki and the saved revisions.',
+      });
     } finally {
       setBusy(false);
     }
@@ -83,24 +112,29 @@ export function DeliveryPanel({
   async function send() {
     if (!visible || !reviewed || busy) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const result = await sendDelivery(visible.previewId);
       setOutcome(result.items);
       setPreview(null);
       setReviewed(false);
       setReceipts((await getDeliveryStatus()).items);
-      setMessage(
-        'Delivery attempt finished. Check each item below; unresolved items require a new preview and reconciliation.',
-      );
+      setMessage({
+        tone: result.items.every((item) => item.state === 'complete')
+          ? 'success'
+          : 'warning',
+        text: 'Delivery attempt finished. Check each item below; unresolved items require a new preview and reconciliation.',
+      });
     } catch (error) {
       setPreview(null);
       setReviewed(false);
-      setMessage(
-        error instanceof DeliveryRequestError
-          ? error.message
-          : 'Delivery was interrupted. Refresh saved receipts and prepare again to reconcile before retrying.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof DeliveryRequestError
+            ? error.message
+            : 'Delivery was interrupted. Refresh saved receipts and prepare again to reconcile before retrying.',
+      });
     } finally {
       setBusy(false);
     }
@@ -109,11 +143,12 @@ export function DeliveryPanel({
     setBusy(true);
     try {
       setReceipts((await getDeliveryStatus()).items);
-      setMessage(
-        'Saved delivery receipts refreshed. Reconnection never sends automatically.',
-      );
+      setMessage({
+        tone: 'info',
+        text: 'Saved delivery receipts refreshed. Reconnection never sends automatically.',
+      });
     } catch {
-      setMessage('Saved receipts are unavailable.');
+      setMessage({ tone: 'error', text: 'Saved receipts are unavailable.' });
     } finally {
       setBusy(false);
     }
@@ -144,6 +179,7 @@ export function DeliveryPanel({
       </p>
       <button
         type="button"
+        className="secondary"
         disabled={busy}
         onClick={() => {
           setSelected(
@@ -159,7 +195,7 @@ export function DeliveryPanel({
       <ul>
         {workspace.cards.map((card) => (
           <li key={card.id}>
-            <label className="delivery-choice">
+            <label>
               <input
                 type="checkbox"
                 checked={selected.includes(card.id)}
@@ -187,6 +223,11 @@ export function DeliveryPanel({
       >
         Preview Anki delivery
       </button>
+      <DisabledReason
+        reason={
+          busy ? null : previewReason(ankiConnected, deckId, selected.length)
+        }
+      />
       {visible ? (
         <div
           className="card-side"
@@ -200,7 +241,7 @@ export function DeliveryPanel({
           </p>
           <p>Note type: {visible.noteType}</p>
           {items(visible.items)}
-          <label className="delivery-choice">
+          <label>
             <input
               type="checkbox"
               checked={reviewed}
@@ -223,6 +264,7 @@ export function DeliveryPanel({
             </button>
             <button
               type="button"
+              className="secondary"
               disabled={busy}
               onClick={() => {
                 setPreview(null);
@@ -232,6 +274,9 @@ export function DeliveryPanel({
               Cancel
             </button>
           </div>
+          <DisabledReason
+            reason={busy ? null : sendReason(visible, reviewed)}
+          />
         </div>
       ) : null}
       {busy ? (
@@ -239,7 +284,7 @@ export function DeliveryPanel({
           Working on delivery… Do not resend while this request is pending.
         </p>
       ) : null}
-      {message ? <p role="status">{message}</p> : null}
+      <StatusMessage notice={message} />
       {outcome.length ? (
         <div>
           <h3>Last delivery result</h3>
@@ -249,6 +294,7 @@ export function DeliveryPanel({
       <h3>Saved delivery intent and receipts</h3>
       <button
         type="button"
+        className="secondary"
         disabled={busy}
         onClick={() => void refreshReceipts()}
       >

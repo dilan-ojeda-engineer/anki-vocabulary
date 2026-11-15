@@ -13,6 +13,8 @@ import {
   getAudioReview,
   prepareAudio,
 } from './api';
+import { StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 
 export type UpdateAudioState = {
   signature: string;
@@ -40,7 +42,7 @@ export function UpdateAudio({
   const [preflight, setPreflight] = useState<AudioPreflight | null>(null);
   const [batch, setBatch] = useState<AudioBatchRequest | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const preflightRef = useRef<HTMLDivElement>(null);
   const signature = JSON.stringify([
     card.id,
@@ -70,9 +72,10 @@ export function UpdateAudio({
       })
       .catch(() => {
         if (active)
-          setMessage(
-            'Audio could not be checked. Reload the card from Anki and try again.',
-          );
+          setMessage({
+            tone: 'error',
+            text: 'Audio could not be checked. Reload the card from Anki and try again.',
+          });
       });
     return () => {
       active = false;
@@ -103,7 +106,7 @@ export function UpdateAudio({
     placementIds: string[],
   ) {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreflight(null);
     try {
       const request = {
@@ -115,11 +118,13 @@ export function UpdateAudio({
       setPreflight(await prepareAudio(card.id, request));
       setBatch(request);
     } catch (error) {
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Could not prepare audio. Check Speech settings and try again.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Could not prepare audio. Check Speech settings and try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -127,7 +132,7 @@ export function UpdateAudio({
   async function generate() {
     if (!batch || !preflight) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const result = await generateAudio(card.id, {
         ...batch,
@@ -136,23 +141,34 @@ export function UpdateAudio({
       setReview(result);
       setPreflight(null);
       const current = planNoteAudio(loaded, result);
+      const stillMissing = current.filter((item) => item.needsAudio).length;
       onStateChange({
         signature,
-        missing: current.filter((item) => item.needsAudio).length,
+        missing: stillMissing,
         readyIds: current
           .filter((item) => item.ready)
           .map((item) => item.placementId),
       });
       setMessage(
-        'Audio saved locally. Listen to the clips, then choose Review changes. Anki has not changed.',
+        stillMissing
+          ? {
+              tone: 'warning',
+              text: `${stillMissing} changed ${stillMissing === 1 ? 'sentence still needs' : 'sentences still need'} audio. Check the issues below and retry. Anki has not changed.`,
+            }
+          : {
+              tone: 'success',
+              text: 'Audio saved locally. Listen to the clips, then choose Review changes. Anki has not changed.',
+            },
       );
       onGenerated();
     } catch (error) {
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Audio generation did not finish. Check the results and try again.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Audio generation did not finish. Check the results and try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -190,7 +206,7 @@ export function UpdateAudio({
             </button>
           ) : null}
           {!review.configuration ? (
-            <p>
+            <p className="status warning">
               To generate audio, check{' '}
               <a href="#speech-settings-heading">Speech settings</a>. Saved
               clips can still play.
@@ -306,6 +322,7 @@ export function UpdateAudio({
           </button>{' '}
           <button
             type="button"
+            className="secondary"
             disabled={busy}
             onClick={() => setPreflight(null)}
           >
@@ -314,11 +331,7 @@ export function UpdateAudio({
         </div>
       ) : null}
       {busy ? <p role="status">Working on audio…</p> : null}
-      {message ? (
-        <p role="status" className="status">
-          {message}
-        </p>
-      ) : null}
+      <StatusMessage notice={message} />
     </section>
   );
 }

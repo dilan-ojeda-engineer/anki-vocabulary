@@ -75,7 +75,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
 | AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-036 |
-| AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040 |
+| AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040 |
 | AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040, AV-041 |
 | AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
@@ -103,6 +103,8 @@ Baseline recorded on November 15, 2026 against the current single-page UI: `npm 
 - Show a short reason next to disabled primary actions (for example "Save your changes first" or "Anki is not running") and use a normal cursor instead of a wait cursor.
 - Use normal-weight text in fields, placeholders clearly lighter than content, visible keyboard focus, and inline checkbox labels.
 - Change presentation only; AV-040 tests remain green.
+
+Implementation evidence on November 15, 2026: tokens and the status, button, disabled-reason, and field styles are in `src/web/src/styles.css`; messages carry a tone through `src/web/src/StatusMessage.tsx`. `tests/unit/web-contrast.test.ts` checks 20 text pairs at 4.5:1 or better and field borders and the focus ring at 3:1. The browser tests (now 8) pass with added checks for the Anki-unavailable warning, the reconnected success style, disabled reasons, and a partial audio failure during a note update that is not shown as success. Fake-provider checks and a sandbox visual check only; no real Anki writes or speech. Server commands, approval, and delivery are unchanged. A dark theme is not included; the Appearance setting belongs to AV-047. The owner asked for the merge on November 15, 2026; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-042 — Application shell and navigation rail
 

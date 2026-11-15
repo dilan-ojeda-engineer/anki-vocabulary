@@ -55,6 +55,7 @@ test('editing a card saves a new revision and clears its approval', async ({
 
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
   await expect(review.getByRole('article').nth(1)).toContainText(editedMeaning);
+  await expect(review.getByText('Save your changes first.')).toBeVisible();
   await review.getByRole('button', { name: 'Save changes' }).click();
 
   await expect(
@@ -169,6 +170,35 @@ test('a delivered note is loaded and updated in place', async ({
   expect(world.anki.updateCount).toBe(1);
 });
 
+test('a partial audio failure while updating a note is not shown as success', async ({
+  page,
+  world,
+}) => {
+  await deliverOneCard(page);
+  const area = page.getByRole('region', { name: 'Update existing Anki notes' });
+  await area
+    .getByRole('button', { name: 'Load supported notes from deck' })
+    .click();
+  await area.getByRole('button', { name: 'Load awkward' }).click();
+  await area
+    .getByRole('textbox', { name: 'Example', exact: true })
+    .fill('There was a very awkward silence after his comment.');
+  await area.getByRole('button', { name: 'Save and continue' }).click();
+
+  const audio = area.getByRole('region', { name: '2. Prepare audio' });
+  await audio
+    .getByRole('button', { name: /^Generate audio for 1 changed sentence/ })
+    .click();
+  world.speech.failNext = 1;
+  await audio.getByRole('button', { name: 'Confirm audio generation' }).click();
+
+  const outcome = audio.getByText(/still needs audio/);
+  await expect(outcome).toBeVisible();
+  await expect(outcome).toHaveClass(/warning/);
+  await expect(audio.locator('.status.success')).toHaveCount(0);
+  expect(world.anki.updateCount).toBe(0);
+});
+
 test('an update blocked by an open Anki editor is reported and changes nothing', async ({
   page,
   world,
@@ -195,9 +225,10 @@ test('cards are imported, approved, and voiced while Anki is unavailable', async
   // A fresh page load with Anki closed, the usual way the app is opened.
   world.anki.unavailable = true;
   await page.reload();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Anki is unavailable',
-  );
+  const connection = page.getByRole('status').first();
+  await expect(connection).toContainText('Anki is unavailable');
+  // A warning, never the success style.
+  await expect(connection).toHaveClass(/warning/);
   await expect(page.getByLabel('Destination deck')).toHaveCount(0);
 
   await importApprovedCard(page);
@@ -208,12 +239,17 @@ test('cards are imported, approved, and voiced while Anki is unavailable', async
   await expect(
     deliveryArea(page).getByRole('button', { name: 'Preview Anki delivery' }),
   ).toBeDisabled();
+  await expect(
+    deliveryArea(page).getByText(/^Anki is not running/),
+  ).toBeVisible();
 
   world.anki.unavailable = false;
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Connected to Anki fake · Disposable',
-  );
+  await expect(connection).toContainText('Connected to Anki fake · Disposable');
+  await expect(connection).toHaveClass(/success/);
+  await expect(
+    deliveryArea(page).getByText('Choose a destination deck above.'),
+  ).toBeVisible();
   await expect(page.getByLabel('Destination deck')).toBeVisible();
   expect(world.anki.notes).toHaveLength(0);
 });

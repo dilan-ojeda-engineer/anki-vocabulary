@@ -14,6 +14,8 @@ import {
   WorkspaceConflictError,
   AudioRequestError,
 } from './api';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 
 type Card = Workspace['cards'][number];
 
@@ -31,7 +33,7 @@ export function AudioSelection({
   const [plan, setPlan] = useState<AudioReview | null>(null);
   const [preflight, setPreflight] = useState<AudioPreflight | null>(null);
   const [batch, setBatch] = useState<AudioBatchRequest | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -47,9 +49,10 @@ export function AudioSelection({
       .catch((error: unknown) => {
         if (cancelled) return;
         if (error instanceof WorkspaceConflictError) setConflict(true);
-        setMessage(
-          'Audio items could not be loaded. Refresh the saved card and try again.',
-        );
+        setMessage({
+          tone: 'error',
+          text: 'Audio items could not be loaded. Refresh the saved card and try again.',
+        });
       });
     return () => {
       cancelled = true;
@@ -68,7 +71,7 @@ export function AudioSelection({
     if (!plan || busy) return;
     setBusy(true);
     setPreflight(null);
-    setMessage('');
+    setMessage(null);
     setConflict(false);
     try {
       onChange(
@@ -81,11 +84,15 @@ export function AudioSelection({
     } catch (error) {
       if (error instanceof WorkspaceConflictError) {
         setConflict(true);
-        setMessage(
-          'This card changed in another tab. Refresh before selecting audio.',
-        );
+        setMessage({
+          tone: 'warning',
+          text: 'This card changed in another tab. Refresh before selecting audio.',
+        });
       } else {
-        setMessage('Audio selection could not be saved. Try again.');
+        setMessage({
+          tone: 'error',
+          text: 'Audio selection could not be saved. Try again.',
+        });
       }
     } finally {
       setBusy(false);
@@ -98,7 +105,7 @@ export function AudioSelection({
   ) {
     if (busy || !plan) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreflight(null);
     const request = {
       expectedRevision: card.revision,
@@ -111,11 +118,13 @@ export function AudioSelection({
       setBatch(request);
     } catch (error) {
       if (error instanceof WorkspaceConflictError) setConflict(true);
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Could not prepare audio. Check the speech key, free allowance, and current card revision.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Could not prepare audio. Check the speech key, free allowance, and current card revision.',
+      });
     } finally {
       setBusy(false);
     }
@@ -124,23 +133,26 @@ export function AudioSelection({
   async function generate() {
     if (busy || !batch || !preflight) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       setPlan(
         await generateAudio(card.id, { ...batch, preflightId: preflight.id }),
       );
       setPreflight(null);
-      setMessage(
-        'Audio batch finished. Review each result and listen before delivery. Failed or paused items can be retried explicitly.',
-      );
+      setMessage({
+        tone: 'info',
+        text: 'Audio batch finished. Review each result and listen before delivery. Failed or paused items can be retried explicitly.',
+      });
       onGenerated?.();
     } catch (error) {
       if (error instanceof WorkspaceConflictError) setConflict(true);
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Audio request failed. Prepare again to recover completed clips and retry remaining work.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Audio request failed. Prepare again to recover completed clips and retry remaining work.',
+      });
       setPreflight(null);
     } finally {
       setBusy(false);
@@ -152,11 +164,15 @@ export function AudioSelection({
     try {
       onChange(await getWorkspace());
       setConflict(false);
-      setMessage(
-        'Saved card refreshed. Review its approval before selecting audio.',
-      );
+      setMessage({
+        tone: 'info',
+        text: 'Saved card refreshed. Review its approval before selecting audio.',
+      });
     } catch {
-      setMessage('Could not refresh the saved card. Try again.');
+      setMessage({
+        tone: 'error',
+        text: 'Could not refresh the saved card. Try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -169,11 +185,7 @@ export function AudioSelection({
         Choose audio items, review the batch details, then generate. Listen to
         each clip before delivery.
       </p>
-      {message ? (
-        <p className="status" role="alert">
-          {message}
-        </p>
-      ) : null}
+      <StatusMessage notice={message} role="alert" />
       {plan ? (
         <>
           <div className="review-actions">
@@ -193,6 +205,7 @@ export function AudioSelection({
             </button>
             <button
               type="button"
+              className="secondary"
               disabled={busy}
               onClick={() =>
                 void saveSelection(
@@ -206,14 +219,22 @@ export function AudioSelection({
             </button>
             <button
               type="button"
+              className="secondary"
               disabled={busy || selected.size === 0}
               onClick={() => void saveSelection([])}
             >
               Clear selection
             </button>
           </div>
+          {plan.configuration ? (
+            <DisabledReason
+              reason={
+                selected.size ? null : 'Select audio items to generate them.'
+              }
+            />
+          ) : null}
           {!plan.configuration ? (
-            <div role="status" className="status error">
+            <div role="status" className="status warning">
               <p>
                 Speech generation is unavailable because this server session has
                 no key. Saved clips can still play.
@@ -269,6 +290,7 @@ export function AudioSelection({
               </button>
               <button
                 type="button"
+                className="secondary"
                 disabled={busy}
                 onClick={() => setPreflight(null)}
               >
@@ -323,7 +345,9 @@ export function AudioSelection({
                   {item.audioState}
                 </p>
                 {item.error ? (
-                  <p role="status">Audio issue: {item.error}</p>
+                  <p role="status" className="status error">
+                    Audio issue: {item.error}
+                  </p>
                 ) : null}
                 {item.artifactKey ? (
                   <div>
@@ -386,6 +410,7 @@ export function AudioSelection({
       {conflict ? (
         <button
           type="button"
+          className="secondary"
           disabled={busy}
           onClick={() => void refreshCard()}
         >

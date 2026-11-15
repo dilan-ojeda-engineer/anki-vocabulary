@@ -7,5 +7,7 @@ Layer map and request flow: [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md).
 - The UI never decides approval or delivery. It shows server state, and disabled actions state the reason.
 - One component per part of the screen. Keep data loading and state in small hooks or the parent view, not spread across siblings.
 - Use semantic HTML and labelled controls; every action must work with the keyboard.
-- Styling lives in `src/styles.css`. Prefer shared classes over inline styles.
+- Styling lives in `src/styles.css`. Prefer shared classes over inline styles. Use the design tokens (`--color-*`, `--space-*`, `--radius-*`, `--font-*`) instead of literal values, and keep every text/background pair listed in `tests/unit/web-contrast.test.ts` at 4.5:1 or better.
+- Show messages through `StatusMessage` with a tone: `success` only for confirmed good outcomes, `warning` for things the user must fix (Anki unavailable, missing key), `error` for failures (including quota), `info` otherwise.
+- Buttons are primary by default; add `secondary` (Cancel, Discard, navigation) or `danger` (destructive) by meaning, never by position. A disabled primary action shows its reason with `DisabledReason`, except while a request is running.
 - Check UI changes in the sandbox preview (`npm run dev:web:sandbox`).

@@ -21,10 +21,13 @@ import {
   NoteUpdateRequestError,
   selectAudio,
 } from './api';
+import { DisabledReason } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 
 export function ExistingNotesPanel({
   workspace,
   deckId,
+  ankiConnected,
   onChange,
   onEditing,
   audioRefreshVersion,
@@ -33,6 +36,7 @@ export function ExistingNotesPanel({
 }: {
   workspace: Workspace;
   deckId: string;
+  ankiConnected: boolean | null;
   onChange: (workspace: Workspace) => void;
   onEditing: (editing: boolean) => void;
   audioRefreshVersion: number;
@@ -50,7 +54,7 @@ export function ExistingNotesPanel({
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const [results, setResults] = useState<NoteUpdateResult[]>([]);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -108,29 +112,36 @@ export function ExistingNotesPanel({
         if (active) setResults(result.items);
       })
       .catch(() => {
-        if (active) setMessage('Saved update receipts could not be loaded.');
+        if (active)
+          setMessage({
+            tone: 'error',
+            text: 'Saved update receipts could not be loaded.',
+          });
       });
     return () => {
       active = false;
     };
   }, []);
   function failure(error: unknown) {
-    setMessage(
-      error instanceof NoteUpdateRequestError
-        ? error.message
-        : 'The existing-note request failed. Check Anki and load the note again.',
-    );
+    setMessage({
+      tone: 'error',
+      text:
+        error instanceof NoteUpdateRequestError
+          ? error.message
+          : 'The existing-note request failed. Check Anki and load the note again.',
+    });
   }
   async function refreshList() {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const result = await listNotes(deckId);
       setNotes(result.notes);
       if (!result.notes.length)
-        setMessage(
-          'No previously delivered supported notes were found in this deck.',
-        );
+        setMessage({
+          tone: 'info',
+          text: 'No previously delivered supported notes were found in this deck.',
+        });
     } catch (error) {
       failure(error);
     } finally {
@@ -140,7 +151,7 @@ export function ExistingNotesPanel({
   async function load(noteId: string) {
     if (busy || audioBusy || dirty) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreview(null);
     setReviewed(false);
     try {
@@ -155,14 +166,15 @@ export function ExistingNotesPanel({
   async function draft() {
     if (!loaded || !card) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreview(null);
     setReviewed(false);
     try {
       onChange(await restoreNoteDraft(loaded.loadId, card.revision));
-      setMessage(
-        'Anki text loaded into your draft. Review it, then choose Save and continue in step 1.',
-      );
+      setMessage({
+        tone: 'info',
+        text: 'Anki text loaded into your draft. Review it, then choose Save and continue in step 1.',
+      });
     } catch (error) {
       failure(error);
     } finally {
@@ -181,7 +193,7 @@ export function ExistingNotesPanel({
     )
       return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     setPreview(null);
     setReviewed(false);
     try {
@@ -214,11 +226,14 @@ export function ExistingNotesPanel({
   async function send() {
     if (!visible || !reviewed) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const result = await sendNoteUpdate(visible.previewId);
       setResults((await getNoteUpdates()).items);
-      setMessage(result.reason);
+      setMessage({
+        tone: result.state === 'complete' ? 'success' : 'warning',
+        text: result.reason,
+      });
       if (result.state === 'complete') {
         setLoaded(null);
         onEditing(false);
@@ -233,11 +248,14 @@ export function ExistingNotesPanel({
   }
   async function reconcile(updateId: string) {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const result = await reconcileNoteUpdate(updateId);
       setResults((await getNoteUpdates()).items);
-      setMessage(result.reason);
+      setMessage({
+        tone: result.state === 'complete' ? 'success' : 'warning',
+        text: result.reason,
+      });
     } catch (error) {
       failure(error);
     } finally {
@@ -246,8 +264,13 @@ export function ExistingNotesPanel({
   }
   const baseline = loaded ? cardSides(loaded.fields) : null;
   const feedback = message ? (
-    <div className="status" role="alert" tabIndex={-1} ref={feedbackRef}>
-      {message}
+    <div
+      className={`status ${message.tone}`}
+      role="alert"
+      tabIndex={-1}
+      ref={feedbackRef}
+    >
+      {message.text}
     </div>
   ) : null;
   return (
@@ -265,11 +288,23 @@ export function ExistingNotesPanel({
       >
         Load supported notes from deck
       </button>
+      <DisabledReason
+        reason={
+          busy || ankiConnected === null
+            ? null
+            : !ankiConnected
+              ? 'Anki is not running. Start Anki, then refresh the connection.'
+              : !deckId
+                ? 'Choose a deck above.'
+                : null
+        }
+      />
       <ul>
         {notes.map((note) => (
           <li key={note.noteId}>
             <button
               type="button"
+              className="secondary"
               disabled={busy || audioBusy || dirty}
               onClick={() => void load(note.noteId)}
             >
@@ -295,6 +330,7 @@ export function ExistingNotesPanel({
           </p>
           <button
             type="button"
+            className="secondary"
             disabled={busy || audioBusy || dirty}
             onClick={() => void load(loaded.noteId)}
           >
@@ -302,6 +338,7 @@ export function ExistingNotesPanel({
           </button>{' '}
           <button
             type="button"
+            className="secondary"
             disabled={busy || audioBusy || dirty}
             onClick={() => {
               setLoaded(null);
@@ -338,6 +375,7 @@ export function ExistingNotesPanel({
             </p>
             <button
               type="button"
+              className="secondary"
               disabled={busy || audioBusy || dirty}
               onClick={() => void draft()}
             >
@@ -377,11 +415,13 @@ export function ExistingNotesPanel({
             Unchanged clips are kept automatically.
           </p>
           {dirty || !card.approval ? (
-            <p role="status">Save and continue in step 1 first.</p>
+            <p role="status" className="disabled-reason">
+              Save and continue in step 1 first.
+            </p>
           ) : !audioState || audioState.signature !== audioSignature ? (
             <p role="status">Checking audio in step 2…</p>
           ) : audioState.missing ? (
-            <p role="status">
+            <p role="status" className="disabled-reason">
               Generate audio for {audioState.missing} changed{' '}
               {audioState.missing === 1 ? 'sentence' : 'sentences'} in step 2
               first.
@@ -399,6 +439,7 @@ export function ExistingNotesPanel({
             </button>
             <button
               type="button"
+              className="secondary"
               disabled={busy || audioBusy || dirty}
               onClick={() => void load(loaded.noteId)}
             >
@@ -467,7 +508,7 @@ export function ExistingNotesPanel({
               {!visible.changedFields ? (
                 <p>Everything already matches Anki. No update is needed.</p>
               ) : null}
-              <label className="delivery-choice">
+              <label>
                 <input
                   type="checkbox"
                   checked={reviewed}
@@ -486,6 +527,7 @@ export function ExistingNotesPanel({
                 </button>
                 <button
                   type="button"
+                  className="secondary"
                   disabled={busy}
                   onClick={() => {
                     setPreview(null);
@@ -495,6 +537,9 @@ export function ExistingNotesPanel({
                   Cancel update
                 </button>
               </div>
+              {visible.changedFields && !reviewed && !busy ? (
+                <DisabledReason reason="Confirm that you reviewed the changes and audio." />
+              ) : null}
             </div>
           ) : null}
         </>

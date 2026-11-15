@@ -5,6 +5,8 @@ import {
   updateSpeechSettings,
   AudioRequestError,
 } from './api';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Notice, Tone } from './StatusMessage';
 
 const issues: Record<NonNullable<Settings['issue']>, string> = {
   'storage-unavailable':
@@ -21,11 +23,18 @@ const issues: Record<NonNullable<Settings['issue']>, string> = {
     'Available free allowance could not be confirmed. Generation stays blocked; no paid fallback is used.',
 };
 
+/** A verified free allowance is success; a missing key is a warning, never success. */
+function settingsTone(settings: Settings): Tone {
+  if (settings.issue) return 'error';
+  if (settings.state === 'ready') return 'success';
+  return settings.configured ? 'info' : 'warning';
+}
+
 export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
     let active = true;
@@ -51,7 +60,7 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
   async function act(action: 'save' | 'check' | 'remove') {
     if (busy) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     const entered = key;
     if (action === 'save') setKey('');
     try {
@@ -62,18 +71,26 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
       );
       setMessage(
         action === 'save'
-          ? 'Key validated and saved securely. It will be reused after restarts.'
+          ? {
+              tone: 'success',
+              text: 'Key validated and saved securely. It will be reused after restarts.',
+            }
           : action === 'remove'
-            ? 'Saved and session credentials removed from this running server. Existing clips are kept.'
-            : 'Account check finished.',
+            ? {
+                tone: 'info',
+                text: 'Saved and session credentials removed from this running server. Existing clips are kept.',
+              }
+            : { tone: 'info', text: 'Account check finished.' },
       );
       onChanged();
     } catch (error) {
-      setMessage(
-        error instanceof AudioRequestError
-          ? error.message
-          : 'Speech settings could not be updated. Try again.',
-      );
+      setMessage({
+        tone: 'error',
+        text:
+          error instanceof AudioRequestError
+            ? error.message
+            : 'Speech settings could not be updated. Try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -88,10 +105,7 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
       </p>
       {settings ? (
         <>
-          <p
-            role="status"
-            className={settings.issue ? 'status error' : 'status'}
-          >
+          <p role="status" className={`status ${settingsTone(settings)}`}>
             {settings.state === 'ready'
               ? 'Account and free allowance verified.'
               : settings.state === 'checking'
@@ -150,6 +164,7 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
               </button>
               <button
                 type="button"
+                className="secondary"
                 disabled={busy || !settings.configured}
                 onClick={() => void act('check')}
               >
@@ -157,6 +172,7 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
               </button>
               <button
                 type="button"
+                className="danger"
                 disabled={
                   busy ||
                   (!settings.configured &&
@@ -167,16 +183,19 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
                 Remove key
               </button>
             </div>
+            <DisabledReason
+              reason={
+                busy || !settings.storageAvailable || key.trim()
+                  ? null
+                  : 'Paste a key to validate and save it.'
+              }
+            />
           </form>
         </>
       ) : (
         <p>Loading speech settings…</p>
       )}
-      {message ? (
-        <p role="alert" className="status">
-          {message}
-        </p>
-      ) : null}
+      <StatusMessage notice={message} role="alert" />
       {loadError ? (
         <p className="status error" role="alert">
           Speech settings could not be loaded. Check that the local server is

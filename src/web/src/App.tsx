@@ -16,6 +16,8 @@ import { QueueAudio } from './QueueAudio';
 import { DeliveryPanel } from './DeliveryPanel';
 import { SpeechSettings } from './SpeechSettings';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
+import { DisabledReason, StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
 
 const cardTextPlaceholder = `awkward
 “I felt awkward asking for help.”
@@ -199,6 +201,21 @@ export function App() {
   }
 
   const anki = status?.anki;
+  // null while the status is unknown, so no reason blames Anki prematurely.
+  const ankiConnected = loading || failed ? null : anki?.status === 'connected';
+  const connection: Notice = failed
+    ? { tone: 'error', text: 'The local server returned an invalid response.' }
+    : loading
+      ? { tone: 'info', text: 'Checking the local server and Anki…' }
+      : anki?.status === 'connected'
+        ? {
+            tone: 'success',
+            text: `Connected to Anki ${anki.ankiVersion} · ${anki.profile}`,
+          }
+        : {
+            tone: 'warning',
+            text: 'Anki is unavailable. Start Anki with the supported AnkiConnect add-on, then refresh.',
+          };
   const visiblePreview =
     previewInput?.format === format && previewInput.text === source
       ? preview
@@ -221,6 +238,7 @@ export function App() {
           </div>
           <button
             type="button"
+            className="secondary"
             onClick={() => void refresh()}
             disabled={loading || updateNavigationBlocked}
           >
@@ -228,15 +246,7 @@ export function App() {
           </button>
         </div>
 
-        <p role="status" className={failed ? 'status error' : 'status'}>
-          {failed
-            ? 'The local server returned an invalid response.'
-            : loading
-              ? 'Checking the local server and Anki…'
-              : anki?.status === 'connected'
-                ? `Connected to Anki ${anki.ankiVersion} · ${anki.profile}`
-                : 'Anki is unavailable. Start Anki with the supported AnkiConnect add-on, then refresh.'}
-        </p>
+        <StatusMessage notice={connection} />
 
         {anki?.status === 'connected' ? (
           <label>
@@ -358,6 +368,13 @@ export function App() {
         >
           Preview import
         </button>
+        <DisabledReason
+          reason={
+            working || source.trim()
+              ? null
+              : 'Paste card text or choose a file first.'
+          }
+        />
         {importError ? (
           <p role="alert" className="status error">
             {importError}
@@ -366,7 +383,11 @@ export function App() {
         {workspaceError ? (
           <p role="alert" className="status error">
             Saved workspace could not be loaded. You can still preview cards.
-            <button type="button" onClick={() => void retryWorkspace()}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => void retryWorkspace()}
+            >
               Retry loading saved cards
             </button>
           </p>
@@ -413,6 +434,13 @@ export function App() {
             >
               Save selected cards
             </button>
+            <DisabledReason
+              reason={
+                working || selected.length
+                  ? null
+                  : 'Select at least one valid card to save.'
+              }
+            />
           </div>
         ) : null}
       </section>
@@ -441,8 +469,9 @@ export function App() {
           />
           <ExistingNotesPanel
             key={selectedDeckId}
+            ankiConnected={ankiConnected}
             workspace={workspace}
-            deckId={anki?.status === 'connected' ? selectedDeckId : ''}
+            deckId={ankiConnected ? selectedDeckId : ''}
             onChange={setWorkspace}
             onEditing={(editing) =>
               setEditingDeckId(editing ? selectedDeckId : null)
@@ -463,7 +492,8 @@ export function App() {
           ) : null}
           <DeliveryPanel
             workspace={workspace}
-            deckId={anki?.status === 'connected' ? selectedDeckId : ''}
+            ankiConnected={ankiConnected}
+            deckId={ankiConnected ? selectedDeckId : ''}
           />
         </>
       ) : null}
