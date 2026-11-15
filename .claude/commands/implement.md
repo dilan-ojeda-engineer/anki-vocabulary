@@ -12,7 +12,7 @@ Follow AGENTS.md and CONTRIBUTING.md throughout.
 3. Read only the relevant specifications and code. If on `main`, create a branch named `<type>/AV-<id>-<short-description>`.
 4. Before editing, explain the intended changes: files, approach, and tests. Use plan mode for large or risky changes. Ask only when a missing decision blocks safe progress.
 5. Implement only the assigned scope, following the Code principles and the layer rules in AGENTS.md. Add or update tests with fake providers, and update documentation affected by the behavior.
-6. Run `npm run check` and fix failures. Also run `npm run test:e2e` when Electron behavior changes. For manual runs use `npm run dev:web:sandbox`, never the owner's real workspace or keys.
+6. Run `npm run check` and fix failures. Also run `npm run test:e2e` when Electron behavior changes and `npm run test:e2e:web` when the local web UI or server changes. For manual runs use `npm run dev:web:sandbox`, never the owner's real workspace or keys.
 7. Run the `simplify` skill on the changed code, then the `requesting-code-review` skill with the acceptance criteria and the exact Git range. Address confirmed findings and rerun checks.
 8. Report: task and outcome; changes and files; acceptance criteria met and remaining gaps; checks actually run, their results, and checks not run; decisions and follow-ups.
 

@@ -1,17 +1,12 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it } from 'vitest';
-import { z } from 'zod';
 import { previewImport } from '../../src/server/card-import';
 import { WorkspaceStore } from '../../src/server/workspace';
-import {
-  cardSides,
-  cardText,
-  coachFieldSchema,
-} from '../../src/shared/card-display';
+import { cardSides, cardText } from '../../src/shared/card-display';
 import { extractAudioItems } from '../../src/shared/audio-plan';
 import { AudioService } from '../../src/server/audio-service';
 import { SpeechFailure } from '../../src/server/audio-cache';
@@ -21,6 +16,7 @@ import { createApiHandler } from '../../src/server/http';
 import { readAnkiStatus } from '../../src/server/anki-status';
 import { cardSchema } from '../../src/integrations/anki/schemas';
 import { fakeAnki, wave } from '../helpers/fake-anki';
+import { loadFixtureCards } from '../helpers/fixture-cards';
 
 const folders: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
@@ -36,16 +32,7 @@ afterEach(async () => {
 });
 
 it('completes the five-card workflow offline, resumes a partial batch after restart, and explicitly delivers and updates without duplicates', async () => {
-  const fixtures = z
-    .array(coachFieldSchema)
-    .parse(
-      JSON.parse(
-        await readFile(
-          new URL('../fixtures/av036-cards.json', import.meta.url),
-          'utf8',
-        ),
-      ),
-    );
+  const fixtures = await loadFixtureCards();
   expect(fixtures.map((fields) => fields.target)).toEqual([
     'awkward',
     'draining',

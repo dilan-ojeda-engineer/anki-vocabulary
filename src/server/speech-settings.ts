@@ -5,6 +5,7 @@ import {
   SpeechAllowanceError,
 } from './elevenlabs';
 import type { AudioAllowance } from './audio-service';
+import type { SpeechProvider } from './audio-cache';
 import {
   speechKeySchema,
   speechSettingsSchema,
@@ -38,6 +39,9 @@ export class SpeechSettingsService {
     private readonly checkKey: (
       key: string,
     ) => Promise<AudioAllowance> = readElevenLabsAllowance,
+    private readonly createProvider: (
+      key: string,
+    ) => SpeechProvider = createInitialSpeechProvider,
   ) {}
 
   async initialize(sessionKey?: string): Promise<void> {
@@ -67,7 +71,7 @@ export class SpeechSettingsService {
     this.state = this.key ? 'unchecked' : 'missing';
   }
   provider() {
-    return this.key ? createInitialSpeechProvider(this.key) : null;
+    return this.key ? this.createProvider(this.key) : null;
   }
   status(): SpeechSettings {
     return speechSettingsSchema.parse({

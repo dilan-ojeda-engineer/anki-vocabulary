@@ -39,7 +39,7 @@ flowchart LR
 4. Services persist to the local data folder (atomic writes) or call AnkiConnect and the speech provider.
 5. The browser validates the response with the same shared schema.
 
-`src/server/dev.ts` builds the services and passes their dependencies in through constructors. Tests use the same seams with fakes. `src/server/start-sandbox.ts` starts the same server with disposable data.
+`src/server/local-server.ts` builds the services and passes their dependencies in through constructors; `src/server/dev.ts` supplies the real Anki client and speech settings. Unit tests use the same seams with fakes, and the browser tests in `tests/e2e-web` start `local-server.ts` with fake Anki and speech. `src/server/start-sandbox.ts` starts the same server with disposable data.
 
 ## Safety rules owned by the server
 

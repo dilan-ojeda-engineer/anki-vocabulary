@@ -29,8 +29,11 @@ This development version is `0.1.0-dev.0`; no prototype release or release tag i
 | `npm run build` | Compile main, sandboxed preload, and renderer |
 | `npm run check` | Type, lint, formatting, unit tests, and build |
 | `npm run test:e2e` | Build and launch real Electron; verify bridge, isolation, and narrow layout |
+| `npm run test:e2e:web` | Browser tests of the local web workflow with fake Anki and a fake speech provider |
 
 The end-to-end tests launch windows and need an interactive Windows desktop. They verify both built assets and the live development renderer on loopback port 5173; keep that port free. Playwright starts Vite directly using `vite.renderer.config.ts`, shared with electron-vite, and the tests own the Electron instances. They use Electron's downloaded binary; no separate Playwright browser installation is required. The project's postinstall script explicitly installs the pinned Electron runtime. Existing planning documents, the workflow simulation, and the archived teaching prompt are excluded from automatic formatting to preserve the baseline. Check documentation changes manually.
+
+`npm run test:e2e:web` (AV-040) runs the local web workflow in the installed Microsoft Edge (`channel: 'msedge'`), so no Playwright browser download is needed. Each test starts its own server on a free loopback port, with a temporary data folder, the fake AnkiConnect from `tests/helpers/fake-anki.ts`, and a fake speech provider. It never touches the owner's workspace, credential store, speech key, or a real Anki collection. Tests find controls by accessible role and label; the user steps live in `tests/e2e-web/steps.ts`, so layout changes update those steps rather than every test.
 
 `npm run package:win` is not implemented in AV-002. Native SQLite/WASM/export packaging belongs to AV-008, and release packaging to AV-023. Dependencies for those integrations are deliberately deferred.
 

@@ -74,7 +74,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Proposed; not assigned or started | Unassigned / Unassigned | AV-036 |
+| AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-036 |
 | AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040 |
 | AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040, AV-041 |
 | AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
@@ -92,6 +92,8 @@ AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the 
 - Cover import with one invalid entry, review and edit, approval and its invalidation by an edit, audio generation including one controlled failure and retry, delivery preview and explicit confirmation, repeated delivery without duplicates, loading and updating one delivered note, and work while Anki is unavailable.
 - Assert user-visible outcomes through accessible roles and labels rather than layout details, so the tests survive the redesign.
 - Record the passing baseline against the current UI before AV-041 begins. No real provider or Anki collection is used.
+
+Baseline recorded on November 15, 2026 against the current single-page UI: `npm run test:e2e:web` passed 7 of 7 tests in Microsoft Edge with fake Anki and a fake speech provider (`tests/e2e-web/workflow.spec.ts`). These are fake-provider checks only; no real Anki collection, speech provider, or linguistic review was involved. `src/server/local-server.ts` now holds the server wiring that `dev.ts` and the tests share; Vite live reload now uses the app's own port instead of a fixed separate one, and a manual sandbox check confirmed hot updates after a stylesheet edit. The owner asked for the merge on November 15, 2026; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-041 — Visual foundations
 
