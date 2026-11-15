@@ -13,8 +13,20 @@
 - Environment: Windows, PowerShell, Node.js 26.13.0 and npm 11.20.0 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 - Layout: `src/server` local web server and services; `src/web` React local web UI; `src/shared` contracts and schemas; `src/integrations` Anki and provider clients; `src/profiles` card profiles; `src/main`, `src/preload`, `src/renderer` the earlier Electron shell. Tests are in `tests/unit`, `tests/e2e` (Electron only), and `tests/fixtures`.
 - Checks: `npm run check` runs typecheck, lint, format check, unit tests, and both builds; CI runs it plus `npm run test:e2e`. Single steps: `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`.
-- Run: `npm run dev:web` serves the local web app on `127.0.0.1:43110`. `npm run anki:test` opens the real Anki app with the disposable collection in `.tools/anki-av004` (close Anki first).
+- Run: `npm run dev:web` serves the local web app on `127.0.0.1:43110`. `npm run dev:web:sandbox` serves it on `127.0.0.1:43120` with disposable data in `.tools/web-sandbox` and no speech key; use it for checks and previews. `npm run anki:test` opens the real Anki app with the disposable collection in `.tools/anki-av004` (close Anki first).
+- Claude Code workflow: `/implement AV-ID`, `/review`, and `/resume AV-ID` (in `.claude/commands`). Project hooks format edited files with Prettier and run typecheck and lint before a turn that changed `src` or `tests` ends.
 - Safe local data: by default `dev:web` uses the owner's real workspace (`%LOCALAPPDATA%\AnkiVocabularyStudio`) and credential store. For experiments and checks, set `LOCAL_WEB_DATA_DIR` and `LOCAL_WEB_CREDENTIAL_DIR` to disposable folders and `LOCAL_WEB_PORT` to a free port. `ANKI_CONNECT_URL` points at another AnkiConnect. Do not set `ELEVENLABS_API_KEY` or use real speech without the owner's authorization.
+
+## Code principles
+
+- Prefer the simplest design that meets the acceptance criteria. When principles conflict, KISS and YAGNI win: add no abstraction, option, file, or extension point the current task does not need.
+- Give each module one responsibility: a service owns one concern (store, audio, delivery), a React component owns one part of the screen. Keep data access out of components and UI concerns out of services.
+- Extend through profiles and adapter interfaces, not scattered `if` checks on a profile or provider name.
+- Pass dependencies in through constructors or parameters so tests can use fakes. Fakes and real adapters must honor the same contract and pass the same contract tests.
+- Keep interfaces narrow: the browser receives typed commands, and functions receive only the data they use.
+- Prefer plain functions and data over classes, generics, and inheritance unless they clearly reduce complexity.
+- Remove duplication after the third repetition; two similar blocks are cheaper than a wrong abstraction.
+- Readable beats short: clear names, small functions, early returns, no clever tricks. Comment why, not what.
 
 ## Implementation boundaries
 

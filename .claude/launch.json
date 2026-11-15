@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-sandbox",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:web:sandbox"],
+      "port": 43120
+    }
+  ]
+}
