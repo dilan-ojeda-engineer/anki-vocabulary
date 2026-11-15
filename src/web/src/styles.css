@@ -585,6 +585,64 @@ h2 {
   margin-top: var(--space-4);
 }
 
+/* Batch bar: counts and batch actions, kept in view at the bottom of Cards. */
+.batch-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.batch-bar .review-actions {
+  margin: var(--space-2) 0;
+}
+
+.batch-summary {
+  margin: 0;
+  font-weight: var(--font-weight-label);
+}
+
+/* Compact clip rows in the card detail. */
+.audio-items.compact li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+}
+
+.audio-items.compact label {
+  margin: 0;
+}
+
+.audio-items.compact .clip-text,
+.audio-items.compact .clip-state,
+.audio-items.compact .status,
+.audio-items.compact audio,
+.audio-items.compact div {
+  grid-column: 1;
+}
+
+.audio-items.compact li > button {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 34px;
+}
+
+.audio-items.compact audio {
+  width: 100%;
+  height: 32px;
+}
+
+.clip-state {
+  font-size: var(--font-size-small);
+}
+
 @media (max-width: 1100px) {
   .card-workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -643,5 +701,8 @@ h2 {
   main {
     overflow: visible;
     padding-bottom: 140px;
+  }
+  .batch-bar {
+    bottom: 72px;
   }
 }

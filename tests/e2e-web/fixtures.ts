@@ -11,7 +11,8 @@ import { fakeAnki, wave } from '../helpers/fake-anki';
 /** Controls for the fakes behind one disposable local web server. */
 export type FakeWorld = {
   anki: ReturnType<typeof fakeAnki>['state'];
-  speech: { calls: number; failNext: number };
+  /** delayMs slows each fake clip so tests can act while a batch runs. */
+  speech: { calls: number; failNext: number; delayMs: number };
 };
 
 // Plain identity "encryption": the fake key is not a secret and never leaves the temp folder.
@@ -29,7 +30,7 @@ export const test = base.extend<{ world: FakeWorld }>({
       const { client, state } = fakeAnki();
       const world: FakeWorld = {
         anki: state,
-        speech: { calls: 0, failNext: 0 },
+        speech: { calls: 0, failNext: 0, delayMs: 0 },
       };
       const provider = {
         configuration: {
@@ -43,6 +44,10 @@ export const test = base.extend<{ world: FakeWorld }>({
         },
         synthesize: async () => {
           world.speech.calls++;
+          if (world.speech.delayMs)
+            await new Promise((resolve) =>
+              setTimeout(resolve, world.speech.delayMs),
+            );
           if (world.speech.failNext > 0) {
             world.speech.failNext--;
             throw new SpeechFailure('temporary');

@@ -2,7 +2,7 @@ import { loadFixtureCards } from '../helpers/fixture-cards';
 import { expect, test } from './fixtures';
 import {
   approveCurrentCard,
-  chooseDeck,
+  batchBar,
   deliverOneCard,
   deliveryArea,
   editedMeaning,
@@ -52,7 +52,7 @@ test('editing a card saves a new revision and clears its approval', async ({
     'awkward',
   );
   await expect(
-    deliveryArea(page).getByRole('checkbox', { name: 'awkward · revision 1' }),
+    review.getByText('Revision 1 · English Coach · Audio'),
   ).toBeVisible();
 
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
@@ -67,9 +67,7 @@ test('editing a card saves a new revision and clears its approval', async ({
     review.getByText('Approved for this exact revision.'),
   ).toHaveCount(0);
   await expect(
-    deliveryArea(page).getByRole('checkbox', {
-      name: 'awkward · revision 2 · needs approval',
-    }),
+    review.getByText('Revision 2 · English Coach · To review'),
   ).toBeVisible();
 
   await page.reload();
@@ -103,7 +101,7 @@ test('audio generation keeps successes, reports a failure, and retries it', asyn
   expect(world.speech.calls).toBe(7);
 });
 
-test('delivery needs an explicit confirmation and a repeat creates no duplicate', async ({
+test('delivery needs an explicit confirmation and a lost response is reconciled without a duplicate', async ({
   page,
   world,
 }) => {
@@ -111,6 +109,7 @@ test('delivery needs an explicit confirmation and a repeat creates no duplicate'
   await expect(
     preview.getByText('Profile: Disposable · Deck: English::Test · ID: 2'),
   ).toBeVisible();
+  await expect(preview.getByText(/^Note type: /)).toBeVisible();
   await expect(
     preview.getByText('awkward · revision 1 · create'),
   ).toBeVisible();
@@ -118,29 +117,35 @@ test('delivery needs an explicit confirmation and a repeat creates no duplicate'
   await expect(confirm).toBeDisabled();
   expect(world.anki.notes).toHaveLength(0);
 
+  // Anki writes the note, but its response is lost on the way back.
+  world.anki.lost = 'after';
   await preview.getByRole('checkbox', { name: /I reviewed/ }).check();
   await confirm.click();
   await expect(
-    deliveryArea(page)
-      .getByText(
-        'Created and verified in Anki. Anki note 100. 6 audio placements.',
-      )
-      .first(),
+    deliveryArea(page).getByRole('region', { name: 'Anki delivery preview' }),
+  ).toHaveCount(0);
+  // The send ends unresolved rather than claiming success.
+  await expect(
+    deliveryArea(page).getByText(
+      /Delivery attempt finished|Delivery was interrupted/,
+    ),
   ).toBeVisible();
+  await expect(
+    deliveryArea(page).getByText(/^Created and verified in Anki/),
+  ).toHaveCount(0);
   expect(world.anki.notes).toHaveLength(1);
 
-  await page.reload();
-  await chooseDeck(page, 'English::Test');
-  const repeat = await previewDelivery(page, 'awkward');
-  await expect(
-    repeat.getByText('awkward · revision 1 · unchanged · complete'),
-  ).toBeVisible();
+  // The card is not confirmed as sent, so it stays ready; sending again reconciles.
+  await expect(batchBar(page).getByText(/ · 1 ready to send$/)).toBeVisible();
+  const repeat = await previewDelivery(page);
+  await expect(repeat.getByText(/^awkward · revision 1 · /)).toBeVisible();
   await repeat.getByRole('checkbox', { name: /I reviewed/ }).check();
   await repeat.getByRole('button', { name: 'Confirm send to Anki' }).click();
   await expect(
-    deliveryArea(page).getByText('Delivery attempt finished.', {
-      exact: false,
-    }),
+    deliveryArea(page).getByText(/Delivery attempt finished/),
+  ).toBeVisible();
+  await expect(
+    batchBar(page).getByText('Send: No cards are ready to send.'),
   ).toBeVisible();
   expect(world.anki.notes).toHaveLength(1);
   expect(world.anki.calls.filter((call) => call === 'notes.create')).toEqual([
@@ -235,10 +240,10 @@ test('cards are imported, approved, and voiced while Anki is unavailable', async
     reviewArea(page).getByRole('button', { name: 'Generate replacement' }),
   ).toHaveCount(6);
   await expect(
-    deliveryArea(page).getByRole('button', { name: 'Preview Anki delivery' }),
+    batchBar(page).getByRole('button', { name: 'Send ready cards' }),
   ).toBeDisabled();
   await expect(
-    deliveryArea(page).getByText(/^Anki is not running/),
+    batchBar(page).getByText(/^Send: Anki is not running/),
   ).toBeVisible();
 
   world.anki.unavailable = false;
@@ -246,7 +251,7 @@ test('cards are imported, approved, and voiced while Anki is unavailable', async
   await expect(connection).toContainText('Connected to Anki fake · Disposable');
   await expect(connection).toHaveClass(/success/);
   await expect(
-    deliveryArea(page).getByText('Choose a destination deck in the header.'),
+    batchBar(page).getByText('Send: Choose a destination deck in the header.'),
   ).toBeVisible();
   await expect(page.getByLabel('Destination deck')).toBeVisible();
   expect(world.anki.notes).toHaveLength(0);

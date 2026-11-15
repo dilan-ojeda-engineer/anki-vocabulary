@@ -50,16 +50,8 @@ test('filters show live counts from review to sent', async ({
     cardList(page).getByRole('button', { name: /awkward/ }),
   ).toContainText('No clips selected');
 
+  // Batch generation includes the new clips, so the card becomes ready.
   await generateQueuedAudio(page);
-  for (const box of await reviewArea(page)
-    .getByRole('list')
-    .getByRole('checkbox')
-    .all()) {
-    // Boxes are disabled while the previous selection saves.
-    await expect(box).toBeEnabled();
-    await box.click();
-    await expect(box).toBeChecked({ timeout: 10_000 });
-  }
   await expect(filter(page, 'Ready')).toHaveText('Ready (1)');
   await expect(
     cardList(page).getByRole('button', { name: /awkward/ }),
@@ -69,7 +61,7 @@ test('filters show live counts from review to sent', async ({
   ).toBeVisible();
 
   await chooseDeck(page, 'English::Test');
-  const preview = await previewDelivery(page, 'awkward');
+  const preview = await previewDelivery(page);
   await preview.getByRole('checkbox', { name: /I reviewed/ }).check();
   await preview.getByRole('button', { name: 'Confirm send to Anki' }).click();
   await expect(

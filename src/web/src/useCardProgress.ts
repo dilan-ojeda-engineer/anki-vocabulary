@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Workspace } from '../../shared/card-import';
 import type { DeliveryItem } from '../../shared/delivery';
 import { getAudioReview, getDeliveryStatus } from './api';
-import { audioSignature, isApproved, summarizeAudio } from './cardStatus';
+import {
+  audioSignature,
+  emptySummary,
+  isApproved,
+  summarizeAudio,
+} from './cardStatus';
 import type { AudioSummary, Card } from './cardStatus';
 
 type Entry = AudioSummary & { signature: string };
@@ -14,11 +19,7 @@ function needsReview(
   audioChanged: boolean,
 ) {
   if (!entry || entry.signature !== audioSignature(card)) return true;
-  return (
-    audioChanged &&
-    (entry.unavailable ||
-      (entry.selected > 0 && entry.complete < entry.selected))
-  );
+  return audioChanged && (entry.unavailable || entry.pending.length > 0);
 }
 
 /**
@@ -83,10 +84,7 @@ export function useCardProgress(
             });
             return [card.id, { ...summarizeAudio(card, review), signature }];
           } catch {
-            return [
-              card.id,
-              { selected: 0, complete: 0, unavailable: true, signature },
-            ];
+            return [card.id, { ...emptySummary, unavailable: true, signature }];
           }
         }),
       );

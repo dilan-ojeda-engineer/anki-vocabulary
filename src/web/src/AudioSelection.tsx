@@ -14,7 +14,7 @@ import {
   WorkspaceConflictError,
   AudioRequestError,
 } from './api';
-import { DisabledReason, StatusMessage } from './StatusMessage';
+import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
 type Card = Workspace['cards'][number];
@@ -181,25 +181,22 @@ export function AudioSelection({
   return (
     <div className="audio-selection" aria-labelledby="audio-selection-heading">
       <h3 id="audio-selection-heading" tabIndex={-1}>
-        Audio items
+        Audio
       </h3>
-      <p>
-        Choose audio items, review the batch details, then generate. Listen to
-        each clip before delivery.
-      </p>
+      {plan?.configuration ? (
+        <p className="card-meta">
+          Voice: {plan.voiceName} · {plan.configuration.providerId} ·{' '}
+          {plan.configuration.modelId}. Ticked clips go to Anki; listen to each
+          before sending.
+        </p>
+      ) : null}
       <StatusMessage notice={message} role="alert" />
       {plan ? (
         <>
           <div className="review-actions">
             <button
               type="button"
-              disabled={busy || !plan.configuration || !selected.size}
-              onClick={() => void prepare('explicit', [...selected])}
-            >
-              Generate selected
-            </button>
-            <button
-              type="button"
+              className="secondary"
               disabled={busy || !plan.configuration}
               onClick={() => void prepare('missing', [])}
             >
@@ -208,16 +205,22 @@ export function AudioSelection({
             <button
               type="button"
               className="secondary"
-              disabled={busy}
+              disabled={
+                busy ||
+                plan.items.every(
+                  (item) =>
+                    item.status === 'invalid' || selected.has(item.placementId),
+                )
+              }
               onClick={() =>
                 void saveSelection(
                   plan.items
-                    .filter((item) => item.status === 'missing')
+                    .filter((item) => item.status !== 'invalid')
                     .map((item) => item.placementId),
                 )
               }
             >
-              Select all missing
+              Include all clips
             </button>
             <button
               type="button"
@@ -225,16 +228,9 @@ export function AudioSelection({
               disabled={busy || selected.size === 0}
               onClick={() => void saveSelection([])}
             >
-              Clear selection
+              Clear
             </button>
           </div>
-          {plan.configuration ? (
-            <DisabledReason
-              reason={
-                selected.size ? null : 'Select audio items to generate them.'
-              }
-            />
-          ) : null}
           {!plan.configuration ? (
             <div role="status" className="status warning">
               <p>
@@ -305,7 +301,7 @@ export function AudioSelection({
               Working on audio… Completed clips are saved individually.
             </p>
           ) : null}
-          <ul className="audio-items">
+          <ul className="audio-items compact">
             {plan.items.map((item) => (
               <li key={item.placementId}>
                 <label>
@@ -329,22 +325,12 @@ export function AudioSelection({
                       ? 'Front example'
                       : 'Target'}
                 </label>
-                <pre>{item.sourceText}</pre>
-                {item.sourceText !== item.text ? (
-                  <>
-                    <p>
-                      Speech text (display markup and surrounding quotation
-                      marks removed):
-                    </p>
-                    <pre>{item.text || '(empty — edit this card field)'}</pre>
-                  </>
-                ) : null}
+                <p className="clip-text">{item.text || item.sourceText}</p>
                 {item.status === 'invalid' ? (
                   <p>Edit this card field before selecting it for audio.</p>
                 ) : null}
-                <p>
-                  {item.side} · {item.characterCount} characters ·{' '}
-                  {item.audioState}
+                <p className="clip-state">
+                  {item.audioState} · {item.characterCount} characters
                 </p>
                 {item.error ? (
                   <p role="status" className="status error">
@@ -353,7 +339,6 @@ export function AudioSelection({
                 ) : null}
                 {item.artifactKey ? (
                   <div>
-                    <p>Current clip</p>
                     <audio
                       controls
                       preload="none"
@@ -402,7 +387,7 @@ export function AudioSelection({
             ))}
           </ul>
           <p role="status">
-            {selectedItems.length} of {plan.items.length} selected ·{' '}
+            {selectedItems.length} of {plan.items.length} clips included ·{' '}
             {selectedCharacters} characters
           </p>
         </>

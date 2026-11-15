@@ -154,10 +154,23 @@ export async function generateAudio(id: string, input: AudioGenerateRequest) {
   );
 }
 
+// Selection saves still on their way to the server, per card.
+const selectionsInFlight = new Map<string, number>();
+
+/** True while a selection save for the card has not finished. */
+export function selectionInFlight(id: string) {
+  return (selectionsInFlight.get(id) ?? 0) > 0;
+}
+
 export async function selectAudio(id: string, input: AudioSelectionRequest) {
-  return workspaceSchema.parse(
-    await post(`/api/cards/${id}/audio-selection`, input),
-  );
+  selectionsInFlight.set(id, (selectionsInFlight.get(id) ?? 0) + 1);
+  try {
+    return workspaceSchema.parse(
+      await post(`/api/cards/${id}/audio-selection`, input),
+    );
+  } finally {
+    selectionsInFlight.set(id, selectionsInFlight.get(id)! - 1);
+  }
 }
 
 export async function getWorkspace() {

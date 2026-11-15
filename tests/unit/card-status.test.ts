@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   audioLabel,
+  batchTotals,
   cardStage,
   isApproved,
   matchesSearch,
   sentRevision,
   summarizeAudio,
 } from '../../src/web/src/cardStatus';
-import type { Card } from '../../src/web/src/cardStatus';
+import type { AudioSummary, Card } from '../../src/web/src/cardStatus';
 import { cardShortcut } from '../../src/web/src/cardShortcuts';
 import type { AudioReview } from '../../src/shared/audio-generation';
 import type { DeliveryItem } from '../../src/shared/delivery';
@@ -86,12 +87,16 @@ function receipt(overrides: Partial<DeliveryItem> = {}): DeliveryItem {
   };
 }
 
+function summary(selected: number, complete: number): AudioSummary {
+  return { selected, complete, scope: [], pending: [], failed: 0 };
+}
+
 describe('card stages', () => {
   it('needs review until the exact saved revision is approved', () => {
     expect(cardStage(card(), undefined, [])).toBe('review');
     const stale = card({ approval: { ...approval, contentHash: otherHash } });
     expect(isApproved(stale)).toBe(false);
-    expect(cardStage(stale, { selected: 1, complete: 1 }, [])).toBe('review');
+    expect(cardStage(stale, summary(1, 1), [])).toBe('review');
     expect(cardStage(card({ approval, included: false }), undefined, [])).toBe(
       'review',
     );
@@ -100,14 +105,14 @@ describe('card stages', () => {
   it('needs audio until every selected clip is generated', () => {
     const approved = card({ approval });
     expect(cardStage(approved, undefined, [])).toBe('audio');
-    expect(cardStage(approved, { selected: 0, complete: 0 }, [])).toBe('audio');
-    expect(cardStage(approved, { selected: 2, complete: 1 }, [])).toBe('audio');
-    expect(cardStage(approved, { selected: 2, complete: 2 }, [])).toBe('ready');
+    expect(cardStage(approved, summary(0, 0), [])).toBe('audio');
+    expect(cardStage(approved, summary(2, 1), [])).toBe('audio');
+    expect(cardStage(approved, summary(2, 2), [])).toBe('ready');
   });
 
   it('is sent for the delivered revision and changed after later edits', () => {
     const approved = card({ approval });
-    const audio = { selected: 1, complete: 1 };
+    const audio = summary(1, 1);
     expect(cardStage(approved, audio, [receipt()])).toBe('sent');
     // Delivered at revision 1, edited since: Anki has the old version until an In Anki update.
     const edited = card({ approval: null, revision: 2 });
@@ -130,7 +135,7 @@ describe('card stages', () => {
 
   it('labels audio that could not be checked', () => {
     const approved = card({ approval });
-    const unavailable = { selected: 0, complete: 0, unavailable: true };
+    const unavailable = { ...summary(0, 0), unavailable: true };
     expect(audioLabel(approved, unavailable)).toBe('Audio status unavailable');
     expect(cardStage(approved, unavailable, [])).toBe('audio');
   });
@@ -140,7 +145,7 @@ describe('card stages', () => {
       approval,
       audioSelection: selection(['target', 'frontExample']),
     });
-    const summary = summarizeAudio(
+    const result = summarizeAudio(
       selected,
       review({
         target: 'complete',
@@ -148,17 +153,25 @@ describe('card stages', () => {
         'examples:0': 'complete',
       }),
     );
-    expect(summary).toEqual({ selected: 2, complete: 1 });
-    expect(audioLabel(selected, summary)).toBe('1/2 clips');
+    expect(result).toEqual({
+      selected: 2,
+      complete: 1,
+      scope: ['target', 'frontExample'],
+      pending: ['frontExample'],
+      failed: 1,
+    });
+    expect(audioLabel(selected, result)).toBe('1/2 clips · 1 failed');
     const staleSelection = card({
       approval,
       audioSelection: { ...selection(['target']), revision: 1 },
     });
     expect(
       summarizeAudio(staleSelection, review({ target: 'complete' })),
-    ).toEqual({
+    ).toMatchObject({
       selected: 0,
       complete: 0,
+      scope: ['target'],
+      pending: [],
     });
   });
 
@@ -213,5 +226,37 @@ describe('card shortcuts', () => {
       ),
     );
     expect(all).not.toContain('send');
+  });
+});
+
+describe('batch totals', () => {
+  it('counts cards to review and send, and clips to generate or retry', () => {
+    const toReview = card({ id: '00000000-0000-4000-8000-00000000000a' });
+    const needsAudio = card({ id: '00000000-0000-4000-8000-00000000000b' });
+    const ready = card({ id: '00000000-0000-4000-8000-00000000000c' });
+    const stages = new Map([
+      [toReview.id, 'review' as const],
+      [needsAudio.id, 'audio' as const],
+      [ready.id, 'ready' as const],
+    ]);
+    const audio = new Map<string, AudioSummary>([
+      [
+        needsAudio.id,
+        {
+          selected: 0,
+          complete: 0,
+          scope: ['target', 'frontExample', 'examples:0'],
+          pending: ['target', 'frontExample', 'examples:0'],
+          failed: 1,
+        },
+      ],
+      [ready.id, { ...summary(2, 2), scope: ['target'], pending: [] }],
+    ]);
+    expect(batchTotals([toReview, needsAudio, ready], stages, audio)).toEqual({
+      review: 1,
+      missing: 2,
+      failed: 1,
+      ready: 1,
+    });
   });
 });

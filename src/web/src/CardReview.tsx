@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Workspace } from '../../shared/card-import';
 import {
   cardSides,
@@ -177,6 +177,8 @@ function CardEditor({
   const canNext = position < count - 1 && !dirty;
   const rootRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Unique per editor: the Cards and In Anki editors can both be mounted.
+  const headingId = useId();
 
   function changeField(
     key: string,
@@ -376,13 +378,13 @@ function CardEditor({
     <section
       ref={rootRef}
       {...(updateMode
-        ? { 'aria-labelledby': 'review-heading' }
+        ? { 'aria-labelledby': headingId }
         : { 'aria-label': 'Card detail' })}
       className="review-section"
     >
       <div className="section-heading">
         <div>
-          <h2 id="review-heading" ref={headingRef} tabIndex={-1}>
+          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
             {updateMode ? '1. Edit card' : String(card.fields.target)}
           </h2>
           {!updateMode ? (
@@ -604,7 +606,7 @@ function CardEditor({
           onGenerated={onAudioChanged}
         />
       ) : !updateMode ? (
-        <p>Save and approve this revision to select audio items.</p>
+        <p className="status">Approve this revision to unlock audio.</p>
       ) : null}
     </section>
   );

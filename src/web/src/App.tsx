@@ -5,12 +5,10 @@ import { getLocalWebStatus, getWorkspace } from './api';
 import { AppHeader } from './AppHeader';
 import { CardWorkspace } from './CardWorkspace';
 import { ConnectionSettings } from './ConnectionSettings';
-import { DeliveryPanel } from './DeliveryPanel';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportCards } from './ImportCards';
 import { NavigationRail } from './NavigationRail';
 import type { View } from './NavigationRail';
-import { QueueAudio } from './QueueAudio';
 import { SpeechSettings } from './SpeechSettings';
 import type { Notice } from './StatusMessage';
 
@@ -78,7 +76,6 @@ export function App() {
   const [failed, setFailed] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [audioRefreshVersion, setAudioRefreshVersion] = useState(0);
-  const [deliveryVersion, setDeliveryVersion] = useState(0);
   const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
   const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
   const [cardDirty, setCardDirty] = useState(false);
@@ -210,25 +207,21 @@ export function App() {
                     A delivered note is open for updating in In Anki. Finish or
                     close it there to review pending cards.
                   </p>
-                ) : (
+                ) : null}
+                {/* Stays mounted while a note is open, so a running batch or send continues. */}
+                <div hidden={noteOpenForUpdate}>
                   <CardWorkspace
                     workspace={workspace}
                     onChange={setWorkspace}
                     audioRefreshVersion={audioRefreshVersion}
                     onAudioChanged={bumpAudio}
-                    deliveryVersion={deliveryVersion}
                     onDirtyChange={setCardDirty}
                     dirty={cardDirty}
-                    active={view === 'cards'}
+                    active={view === 'cards' && !noteOpenForUpdate}
+                    deckId={deckId}
+                    ankiConnected={ankiConnected}
                   />
-                )}
-                <QueueAudio workspace={workspace} onUpdated={bumpAudio} />
-                <DeliveryPanel
-                  workspace={workspace}
-                  ankiConnected={ankiConnected}
-                  deckId={deckId}
-                  onSent={() => setDeliveryVersion((value) => value + 1)}
-                />
+                </div>
               </>
             ) : null}
           </div>

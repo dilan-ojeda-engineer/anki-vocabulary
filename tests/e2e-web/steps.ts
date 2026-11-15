@@ -46,13 +46,20 @@ export async function importApprovedCard(page: Page) {
   await approveCurrentCard(page);
 }
 
-/** Generates every missing clip for the approved cards through the queue. */
+export function batchBar(page: Page) {
+  return page.getByRole('region', { name: 'Batch actions' });
+}
+
+/** Generates missing and failed clips for approved cards from the batch bar. */
 export async function generateQueuedAudio(page: Page) {
-  await page
-    .getByRole('button', { name: 'Prepare all missing audio in queue' })
+  const bar = batchBar(page);
+  await bar
+    .getByRole('button', { name: 'Generate missing and retry failed' })
     .click();
-  await page.getByRole('button', { name: 'Confirm queue generation' }).click();
-  await expect(page.getByText(/^Processed \d+ of \d+ cards/)).toBeVisible();
+  await bar.getByRole('button', { name: 'Confirm batch generation' }).click();
+  await expect(
+    bar.getByText(/^(Generated audio for|Paused after)/),
+  ).toBeVisible();
 }
 
 export async function chooseDeck(page: Page, name: string) {
@@ -63,27 +70,22 @@ export function deliveryArea(page: Page) {
   return page.getByRole('region', { name: 'Send cards to Anki' });
 }
 
-export async function previewDelivery(page: Page, target: string) {
-  const send = deliveryArea(page);
-  await send.getByRole('checkbox', { name: new RegExp(`^${target} `) }).check();
-  await send.getByRole('button', { name: 'Preview Anki delivery' }).click();
-  return send.getByRole('region', { name: 'Anki delivery preview' });
+/** Opens the send confirmation for every ready card. */
+export async function previewDelivery(page: Page) {
+  await batchBar(page)
+    .getByRole('button', { name: 'Send ready cards' })
+    .click();
+  return deliveryArea(page).getByRole('region', {
+    name: 'Anki delivery preview',
+  });
 }
 
-/** Approves and voices the first card, selects its clips, and previews delivery. */
+/** Approves and voices the first card (its clips are included automatically) and previews delivery. */
 export async function prepareDelivery(page: Page) {
   await importApprovedCard(page);
   await generateQueuedAudio(page);
-  const boxes = reviewArea(page).getByRole('list').getByRole('checkbox');
-  for (const box of await boxes.all()) {
-    // Each click saves the selection on the server before the box updates.
-    // Boxes are disabled while the previous selection saves.
-    await expect(box).toBeEnabled();
-    await box.click();
-    await expect(box).toBeChecked({ timeout: 10_000 });
-  }
   await chooseDeck(page, 'English::Test');
-  return previewDelivery(page, 'awkward');
+  return previewDelivery(page);
 }
 
 export async function deliverOneCard(page: Page) {
