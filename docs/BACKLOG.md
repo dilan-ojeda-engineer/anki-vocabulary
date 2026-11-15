@@ -1,10 +1,10 @@
 # Development backlog
 
-**Version:** 0.3
+**Version:** 0.4
 
-**Date:** November 3, 2026
+**Date:** November 15, 2026
 
-**Status:** AV-028 through AV-036 are the current local-web implementation sequence. AV-037 through AV-039 are deferred local-web follow-ups requested by the owner. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036 are the current local-web implementation sequence. AV-037 through AV-039 are deferred local-web follow-ups requested by the owner. AV-040 through AV-048 are a proposed UI redesign drafted from the Option B mockup; they are not assigned or started. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -63,6 +63,102 @@ The owner requested these future tasks on November 3, 2026, after the [Anki note
 - Show when a note type creates multiple cards. Deliver one note with its intended templates without multiplying notes per card type or deleting existing cards during an update.
 - Test at least English Coach and a different mapped note type, multiple templates, mapping reuse after restart, changed layouts, missing audio mappings, unsupported structures, and malicious template content using fake providers/disposable Anki data.
 - This is future design/implementation work. AV-035 continues to support only the existing app-owned English Coach layout; documenting AV-039 does not start arbitrary-note editing or model migration.
+
+## Proposed UI redesign (Option B)
+
+On November 14–15, 2026 the owner reviewed a walkthrough of the current single-page UI and several layout options in a private design canvas (<https://claude.ai/artifact/B2oPGe2LZX7eZ6WzrSsajJ>). The owner asked to draft backlog tasks from **Option B, the card workspace**: a navigation rail (Cards, In Anki, Settings), a fixed header (Anki status, destination deck, Import), a card list beside a card detail area (preview, fields, approval, and that card's audio), and a batch bar for batch audio and sending. The clickable mockup simulates behavior; it is design evidence, not an implementation or acceptance result.
+
+The walkthrough found the problems these tasks address: a page roughly 5–10 screens long, sections in an order that does not match the workflow, the destination deck far from Send, review navigation far from Approve, warnings styled like success, unexplained disabled buttons, placeholders that look like content, and bold field text.
+
+The redesign changes the React layer in `src/web/src`. It keeps the existing server API, exact-revision approval, separate delivery confirmation, receipts, and reconciliation unchanged. The mockup also shows Note types, Deck tools, `.apkg` export, Piper, and voice groups; those belong to AV-037–AV-039 or to deferred [local web plan](LOCAL_WEB_PLAN.md#deferred-from-the-first-vertical-slice) items, not to these tasks. Do not show a control before its feature exists.
+
+| ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
+|---|---|---|---|---|---|
+| AV-040 | Browser regression tests for the local-web workflow before the layout changes | P1 / UI safety net | Proposed; not assigned or started | Unassigned / Unassigned | AV-036 |
+| AV-041 | Visual foundations: tokens, status styles, button variants, disabled reasons, field typography | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040 |
+| AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-040, AV-041 |
+| AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
+| AV-045 | Import panel opened from the header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042, AV-043 |
+| AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-048 | Focus review mode for one card at a time | P2 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
+
+AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
+
+### Proposed AV-040 — Local-web browser regression tests
+
+- Add browser tests for the local web app, with a script that actually exists (for example `test:e2e:web`), using a disposable data directory, fake Anki, and a fake speech provider. The existing Electron `tests/e2e/desktop.spec.ts` remains unchanged.
+- Cover import with one invalid entry, review and edit, approval and its invalidation by an edit, audio generation including one controlled failure and retry, delivery preview and explicit confirmation, repeated delivery without duplicates, loading and updating one delivered note, and work while Anki is unavailable.
+- Assert user-visible outcomes through accessible roles and labels rather than layout details, so the tests survive the redesign.
+- Record the passing baseline against the current UI before AV-041 begins. No real provider or Anki collection is used.
+
+### Proposed AV-041 — Visual foundations
+
+- Define colors, spacing, and type as CSS custom properties, structured so a dark theme can be added without rewriting components.
+- Provide distinct success, warning, error, and information styles. Unavailable Anki, a missing key, and quota failures must not use the success style. Text meets 4.5:1 contrast.
+- Provide primary, secondary, and danger button variants without position-based styling. Destructive actions such as removing a key use the danger variant.
+- Show a short reason next to disabled primary actions (for example "Save your changes first" or "Anki is not running") and use a normal cursor instead of a wait cursor.
+- Use normal-weight text in fields, placeholders clearly lighter than content, visible keyboard focus, and inline checkbox labels.
+- Change presentation only; AV-040 tests remain green.
+
+### Proposed AV-042 — Application shell and navigation rail
+
+- Add a navigation rail with Cards, In Anki, and Settings. It stays visible while the page scrolls. At phone width it becomes a bottom bar without horizontal page scrolling.
+- Add a fixed header with the live Anki status (opening connection settings), the destination deck selector, and Import. A remembered deck stays a hint; delivery still requires an explicit live destination.
+- Show only the active view. Remove developer task labels and the "Next workspace step" box from the UI.
+- Block navigation while a card or note has unsaved edits and explain why, matching today's update-flow protection.
+- Move existing panels behind the new views without changing server commands, approval checks, or delivery confirmation. Add Note types and Deck tools rail items only when AV-039 and AV-038 deliver them.
+- AV-040 tests pass after updating only navigation steps; keyboard and screen-reader navigation of the rail is verified.
+
+### Proposed AV-043 — Card workspace list and detail
+
+- Show a card list with search, status filters with live counts (To review, Audio, Ready, Sent), each card's status, and a compact indicator of audio readiness.
+- Show the selected card's detail: title, revision, note type, status, Anki-style preview, and the main action for its state.
+- Edit fields with a live preview. Saving creates a new revision and clears approval, and changed text marks its clips as no longer current, as today.
+- Approve only a saved, valid revision through the existing server check. Show the reason when approval is unavailable.
+- Provide Previous/Next and keyboard shortcuts (←/→, E, Ctrl+S, Ctrl+Enter, Esc). No shortcut sends to Anki.
+- Verify with AV-040 plus tests for filters, unsaved-edit protection, and approval invalidation.
+
+### Proposed AV-044 — Per-card audio and batch bar
+
+- In the card detail, list that card's clips compactly with play, generate, and retry, and the voice used. Before approval, show one "approve to unlock audio" message instead of a status on every clip.
+- Add a batch bar showing cards to review, missing and failed clips, and cards ready to send. Its actions are "generate missing and retry failed", showing characters and reported allowance, and "send ready cards".
+- Batch audio continues while the user reviews other cards, shows progress, preserves successes on partial failure, and never switches provider or enters a paid path.
+- Sending opens a confirmation panel showing deck, Anki profile, note type, and the exact items. Delivery still happens only after explicit confirmation, with revalidation before each write.
+- Disabled batch actions state why (for example Anki not running, nothing ready, or unsaved edits).
+- AV-040 duplicate-free delivery, partial-failure, and retry scenarios pass.
+
+### Proposed AV-045 — Import panel
+
+- Open import from the header as a panel over the workspace with paste, file selection, and format choice.
+- Keep AV-029 behavior: per-entry preview and errors, selection of valid entries, original source preserved, and no model, audio, or Anki operation.
+- After saving, close the panel, confirm how many cards were saved, and show them in the list as needing approval.
+- AV-040 import scenarios pass.
+
+### Proposed AV-046 — In Anki view
+
+- List the supported English Coach notes in the selected deck, with search, using the existing AV-035 loading and identity checks.
+- Open a note in the detail area in update mode: edit fields, prepare or replace audio, compare current and proposed content and clips, confirm review, then update.
+- Keep identity, scheduling, studied-note protection, external-edit conflict detection, and old media unchanged. Unsupported or conflicting notes stay blocked with a stated reason.
+- Show saved update results and delivery receipts in this view.
+- AV-040 update scenarios pass, including a conflict.
+
+### Proposed AV-047 — Settings section
+
+- Add Settings with categories for Anki connection, Speech, Cards & review, Data & storage, Keyboard shortcuts, and About. Add Appearance only when AV-041 tokens support a theme switch.
+- Anki connection shows status, Anki version, and profile, a Reconnect action, and the AnkiConnect address (read-only unless configuration is added separately). It states that nothing is sent automatically after reconnecting.
+- Speech moves the existing key save, check, and remove actions with the same encryption and no-display rules. Additional providers, voice choice, and voice groups appear only when their deferred tasks exist.
+- Cards & review stores import defaults (format and note type) that each import still shows. It never stores a default destination deck that authorizes delivery.
+- Data & storage shows the workspace location and counts read-only. Backup, restore, and clean-up actions appear only when separately implemented. About shows the application version and required notices.
+- Preferences persist on the local server or in browser storage with safe fallbacks. Secrets never enter preferences or logs.
+
+### Proposed AV-048 — Focus review mode
+
+- Open the selected card full screen, rendered like the Anki card, with Previous, Next, and Approve, and Esc to return.
+- Edits and approval use the same save and server approval paths as the workspace. No separate state counts as approval.
+- Clips can be played from their sentences once approved.
+- Verify keyboard-only use and that leaving focus mode keeps the selected card and unsaved-edit protection.
 
 ## Current local-web acceptance criteria
 
