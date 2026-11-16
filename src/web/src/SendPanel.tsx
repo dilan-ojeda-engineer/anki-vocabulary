@@ -1,4 +1,5 @@
-import type { DeliveryItem, DeliveryPreview } from '../../shared/delivery';
+import type { DeliveryPreview } from '../../shared/delivery';
+import { DeliveryItems } from './DeliveryItems';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Delivery } from './useDelivery';
 
@@ -7,23 +8,6 @@ function sendReason(preview: DeliveryPreview, reviewed: boolean) {
   if (!preview.items.some((item) => item.intent !== 'omit'))
     return 'Nothing in this preview can be sent.';
   return reviewed ? null : 'Confirm that you reviewed the cards and audio.';
-}
-
-function DeliveryItems({ items }: { items: readonly DeliveryItem[] }) {
-  return (
-    <ul>
-      {items.map((item) => (
-        <li key={item.id}>
-          <b>{item.target}</b> · revision {item.revision} · {item.intent} ·{' '}
-          {item.state}
-          <p>
-            {item.reason} {item.noteId ? `Anki note ${item.noteId}.` : ''}{' '}
-            {item.audioCount} audio placements.
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Send confirmation, last result, and saved receipts. Opened from the batch bar. */

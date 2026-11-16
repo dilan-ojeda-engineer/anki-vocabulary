@@ -21,6 +21,7 @@ import {
   NoteUpdateRequestError,
   selectAudio,
 } from './api';
+import { NoteList } from './NoteList';
 import { DisabledReason } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
@@ -299,251 +300,246 @@ export function ExistingNotesPanel({
                 : null
         }
       />
-      <ul>
-        {notes.map((note) => (
-          <li key={note.noteId}>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || audioBusy || dirty}
-              onClick={() => void load(note.noteId)}
-            >
-              Load {note.target}
-            </button>{' '}
-            · Anki note {note.noteId}
-          </li>
-        ))}
-      </ul>
-      {!loaded || !card ? feedback : null}
-      {loaded && card ? (
-        <>
-          <h3>Loaded: {String(loaded.fields.target)}</h3>
-          <ol className="update-steps" aria-label="Card update steps">
-            <li>Edit card</li>
-            <li>Prepare audio</li>
-            <li>Review changes</li>
-            <li>Update in Anki</li>
-          </ol>
-          <p>
-            Profile: {loaded.profile} · Deck: {loaded.deckName} · Anki note{' '}
-            {loaded.noteId}
-          </p>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || audioBusy || dirty}
-            onClick={() => void load(loaded.noteId)}
-          >
-            Reload note from Anki
-          </button>{' '}
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || audioBusy || dirty}
-            onClick={() => {
-              setLoaded(null);
-              setPreview(null);
-              onEditing(false);
-            }}
-          >
-            Back to pending cards
-          </button>
-          <details>
-            <summary>Current Anki card and audio</summary>
-            <h4>Front</h4>
-            <pre>{baseline?.front}</pre>
-            <h4>Back</h4>
-            <pre>{baseline?.back}</pre>
-            {loaded.audio.map((item) => (
-              <div key={item.placementId}>
-                <p>{item.placementId}</p>
-                <audio
-                  controls
-                  preload="none"
-                  src={item.url}
-                  aria-label={`Anki ${item.placementId} audio`}
-                />
-              </div>
-            ))}
-          </details>
-          <details>
-            <summary>Use the Anki text instead of my saved draft</summary>
-            <p>
-              The editor uses your locally saved draft. This action replaces its
-              saved text with the loaded Anki values. Review and save it before
-              continuing.
-            </p>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || audioBusy || dirty}
-              onClick={() => void draft()}
-            >
-              Use Anki text
-            </button>
-          </details>
-          <fieldset className="update-editor" disabled={busy || audioBusy}>
-            <CardReview
-              workspace={{ ...workspace, cards: [card] }}
-              onChange={onChange}
-              audioRefreshVersion={audioRefreshVersion}
-              onAudioChanged={onAudioChanged}
-              onDirtyChange={setDirty}
-              updateMode
-            />
-          </fieldset>
-          {card.approval && !dirty ? (
-            <UpdateAudio
-              key={`${card.id}:${card.revision}:${loaded.loadId}`}
-              card={card}
-              loaded={loaded}
-              refreshVersion={audioRefreshVersion}
-              disabled={busy}
-              onGenerated={onAudioChanged}
-              onStateChange={setAudioState}
-              onBusyChange={setAudioBusy}
-            />
-          ) : (
-            <section>
-              <h3>2. Prepare audio</h3>
-              <p>Finish editing and choose Save and continue in step 1.</p>
-            </section>
-          )}
-          <h3>3. Review changes</h3>
-          <p>
-            Compare the text and audio before sending anything to Anki.
-            Unchanged clips are kept automatically.
-          </p>
-          {dirty || !card.approval ? (
-            <p role="status" className="disabled-reason">
-              Save and continue in step 1 first.
-            </p>
-          ) : !audioState || audioState.signature !== audioSignature ? (
-            <p role="status">Checking audio in step 2…</p>
-          ) : audioState.missing ? (
-            <p role="status" className="disabled-reason">
-              Generate audio for {audioState.missing} changed{' '}
-              {audioState.missing === 1 ? 'sentence' : 'sentences'} in step 2
-              first.
-            </p>
-          ) : null}
-          <div className="review-actions">
-            <button
-              type="button"
-              disabled={
-                busy || audioBusy || dirty || !card.approval || !audioReady
-              }
-              onClick={() => void prepare()}
-            >
-              Review changes
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || audioBusy || dirty}
-              onClick={() => void load(loaded.noteId)}
-            >
-              Reload Anki snapshot
-            </button>
-          </div>
-          <p>
-            Reloading refreshes Anki details and playback links. Your saved
-            draft and generated audio stay unchanged.
-          </p>
-          {feedback}
-          {visible ? (
-            <div
-              className="card-side"
-              role="region"
-              aria-label="Existing note update preview"
-              ref={previewRef}
-              tabIndex={-1}
-            >
-              <h3>Compare your changes</h3>
+      <div className="note-workspace">
+        <NoteList
+          notes={notes}
+          openNoteId={loaded?.noteId ?? null}
+          onOpen={(noteId) => void load(noteId)}
+          blocked={busy || audioBusy || dirty}
+        />
+        <div className="note-detail">
+          {!loaded || !card ? feedback : null}
+          {loaded && card ? (
+            <>
+              <h3>Loaded: {String(loaded.fields.target)}</h3>
+              <ol className="update-steps" aria-label="Card update steps">
+                <li>Edit card</li>
+                <li>Prepare audio</li>
+                <li>Review changes</li>
+                <li>Update in Anki</li>
+              </ol>
               <p>
-                {visible.profile} · {visible.deckName} · note {visible.noteId} ·
-                {visible.changes.length} text{' '}
-                {visible.changes.length === 1 ? 'field' : 'fields'} and{' '}
-                {visible.audio.length} audio{' '}
-                {visible.audio.length === 1 ? 'clip' : 'clips'} change.
+                Profile: {loaded.profile} · Deck: {loaded.deckName} · Anki note{' '}
+                {loaded.noteId}
               </p>
-              {visible.changes.length ? (
-                visible.changes.map((change) => (
-                  <div key={change.field}>
-                    <h4>{change.field}</h4>
-                    <p>Current Anki value</p>
-                    <pre>{change.before}</pre>
-                    <p>Your saved value</p>
-                    <pre>{change.after}</pre>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || audioBusy || dirty}
+                onClick={() => void load(loaded.noteId)}
+              >
+                Reload note from Anki
+              </button>{' '}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || audioBusy || dirty}
+                onClick={() => {
+                  setLoaded(null);
+                  setPreview(null);
+                  onEditing(false);
+                }}
+              >
+                Back to pending cards
+              </button>
+              <details>
+                <summary>Current Anki card and audio</summary>
+                <h4>Front</h4>
+                <pre>{baseline?.front}</pre>
+                <h4>Back</h4>
+                <pre>{baseline?.back}</pre>
+                {loaded.audio.map((item) => (
+                  <div key={item.placementId}>
+                    <p>{item.placementId}</p>
+                    <audio
+                      controls
+                      preload="none"
+                      src={item.url}
+                      aria-label={`Anki ${item.placementId} audio`}
+                    />
                   </div>
-                ))
-              ) : (
-                <p>No text changes. Any changed audio is shown below.</p>
-              )}
-              {visible.audio.map((item) => (
-                <div key={item.placementId}>
-                  <h4>{audioPlacementLabel(item.placementId)}</h4>
-                  <p>Current clip</p>
-                  {item.currentUrl ? (
-                    <audio controls preload="none" src={item.currentUrl} />
-                  ) : (
-                    <p>No current clip</p>
-                  )}
-                  <p>Proposed clip</p>
-                  {item.proposedUrl ? (
-                    <audio controls preload="none" src={item.proposedUrl} />
-                  ) : (
-                    <p>
-                      Audio reference will be removed; the old media file is
-                      kept.
-                    </p>
-                  )}
-                </div>
-              ))}
-              <p>
-                Save and close any Anki editor for this note before confirming.
-                Avoid studying it while applying the update.
-              </p>
-              <h3>4. Update in Anki</h3>
-              {!visible.changedFields ? (
-                <p>Everything already matches Anki. No update is needed.</p>
-              ) : null}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={reviewed}
-                  disabled={busy}
-                  onChange={(event) => setReviewed(event.target.checked)}
+                ))}
+              </details>
+              <details>
+                <summary>Use the Anki text instead of my saved draft</summary>
+                <p>
+                  The editor uses your locally saved draft. This action replaces
+                  its saved text with the loaded Anki values. Review and save it
+                  before continuing.
+                </p>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy || audioBusy || dirty}
+                  onClick={() => void draft()}
+                >
+                  Use Anki text
+                </button>
+              </details>
+              <fieldset className="update-editor" disabled={busy || audioBusy}>
+                <CardReview
+                  workspace={{ ...workspace, cards: [card] }}
+                  onChange={onChange}
+                  audioRefreshVersion={audioRefreshVersion}
+                  onAudioChanged={onAudioChanged}
+                  onDirtyChange={setDirty}
+                  updateMode
                 />
-                I reviewed the changes and listened to the changed audio.
-              </label>
+              </fieldset>
+              {card.approval && !dirty ? (
+                <UpdateAudio
+                  key={`${card.id}:${card.revision}:${loaded.loadId}`}
+                  card={card}
+                  loaded={loaded}
+                  refreshVersion={audioRefreshVersion}
+                  disabled={busy}
+                  onGenerated={onAudioChanged}
+                  onStateChange={setAudioState}
+                  onBusyChange={setAudioBusy}
+                />
+              ) : (
+                <section>
+                  <h3>2. Prepare audio</h3>
+                  <p>Finish editing and choose Save and continue in step 1.</p>
+                </section>
+              )}
+              <h3>3. Review changes</h3>
+              <p>
+                Compare the text and audio before sending anything to Anki.
+                Unchanged clips are kept automatically.
+              </p>
+              {dirty || !card.approval ? (
+                <p role="status" className="disabled-reason">
+                  Save and continue in step 1 first.
+                </p>
+              ) : !audioState || audioState.signature !== audioSignature ? (
+                <p role="status">Checking audio in step 2…</p>
+              ) : audioState.missing ? (
+                <p role="status" className="disabled-reason">
+                  Generate audio for {audioState.missing} changed{' '}
+                  {audioState.missing === 1 ? 'sentence' : 'sentences'} in step
+                  2 first.
+                </p>
+              ) : null}
               <div className="review-actions">
                 <button
                   type="button"
-                  disabled={busy || !reviewed || !visible.changedFields}
-                  onClick={() => void send()}
+                  disabled={
+                    busy || audioBusy || dirty || !card.approval || !audioReady
+                  }
+                  onClick={() => void prepare()}
                 >
-                  Update in Anki
+                  Review changes
                 </button>
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setPreview(null);
-                    setReviewed(false);
-                  }}
+                  disabled={busy || audioBusy || dirty}
+                  onClick={() => void load(loaded.noteId)}
                 >
-                  Cancel update
+                  Reload Anki snapshot
                 </button>
               </div>
-              {visible.changedFields && !reviewed && !busy ? (
-                <DisabledReason reason="Confirm that you reviewed the changes and audio." />
+              <p>
+                Reloading refreshes Anki details and playback links. Your saved
+                draft and generated audio stay unchanged.
+              </p>
+              {feedback}
+              {visible ? (
+                <div
+                  className="card-side"
+                  role="region"
+                  aria-label="Existing note update preview"
+                  ref={previewRef}
+                  tabIndex={-1}
+                >
+                  <h3>Compare your changes</h3>
+                  <p>
+                    {visible.profile} · {visible.deckName} · note{' '}
+                    {visible.noteId} ·{visible.changes.length} text{' '}
+                    {visible.changes.length === 1 ? 'field' : 'fields'} and{' '}
+                    {visible.audio.length} audio{' '}
+                    {visible.audio.length === 1 ? 'clip' : 'clips'} change.
+                  </p>
+                  {visible.changes.length ? (
+                    visible.changes.map((change) => (
+                      <div key={change.field}>
+                        <h4>{change.field}</h4>
+                        <p>Current Anki value</p>
+                        <pre>{change.before}</pre>
+                        <p>Your saved value</p>
+                        <pre>{change.after}</pre>
+                      </div>
+                    ))
+                  ) : (
+                    <p>No text changes. Any changed audio is shown below.</p>
+                  )}
+                  {visible.audio.map((item) => (
+                    <div key={item.placementId}>
+                      <h4>{audioPlacementLabel(item.placementId)}</h4>
+                      <p>Current clip</p>
+                      {item.currentUrl ? (
+                        <audio controls preload="none" src={item.currentUrl} />
+                      ) : (
+                        <p>No current clip</p>
+                      )}
+                      <p>Proposed clip</p>
+                      {item.proposedUrl ? (
+                        <audio controls preload="none" src={item.proposedUrl} />
+                      ) : (
+                        <p>
+                          Audio reference will be removed; the old media file is
+                          kept.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  <p>
+                    Save and close any Anki editor for this note before
+                    confirming. Avoid studying it while applying the update.
+                  </p>
+                  <h3>4. Update in Anki</h3>
+                  {!visible.changedFields ? (
+                    <p>Everything already matches Anki. No update is needed.</p>
+                  ) : null}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={reviewed}
+                      disabled={busy}
+                      onChange={(event) => setReviewed(event.target.checked)}
+                    />
+                    I reviewed the changes and listened to the changed audio.
+                  </label>
+                  <div className="review-actions">
+                    <button
+                      type="button"
+                      disabled={busy || !reviewed || !visible.changedFields}
+                      onClick={() => void send()}
+                    >
+                      Update in Anki
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setPreview(null);
+                        setReviewed(false);
+                      }}
+                    >
+                      Cancel update
+                    </button>
+                  </div>
+                  {visible.changedFields && !reviewed && !busy ? (
+                    <DisabledReason reason="Confirm that you reviewed the changes and audio." />
+                  ) : null}
+                </div>
               ) : null}
-            </div>
+            </>
           ) : null}
-        </>
-      ) : null}
+        </div>
+      </div>
       {busy ? <p role="status">Working on the existing note…</p> : null}
       <h3>Saved update results</h3>
       {results.length ? (

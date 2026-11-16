@@ -80,7 +80,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
 | AV-045 | Import panel opened from the header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
-| AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042, AV-043 |
+| AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
 
@@ -187,6 +187,12 @@ Implementation evidence on November 15, 2026:
 - Keep identity, scheduling, studied-note protection, external-edit conflict detection, and old media unchanged. Unsupported or conflicting notes stay blocked with a stated reason.
 - Show saved update results and delivery receipts in this view.
 - AV-040 update scenarios pass, including a conflict.
+
+Implementation evidence on November 15, 2026:
+- New: `NoteList.tsx` (search by target word or note number; rows show the open note and are blocked with a stated reason while busy or edits are unsaved), `DeliveryReceipts.tsx` (delivery receipts in In Anki, re-read when the view opens), and `DeliveryItems.tsx` (the receipt list, now shared with the send panel).
+- `ExistingNotesPanel.tsx` shows the list beside the open note's update flow. The flow itself is unchanged: identity, scheduling, studied-note protection, conflict detection, old media, and saved update results. The list still loads with the read-only "Load supported notes from deck" button.
+- Checks: `npm test` passed (194 unit tests), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run. The browser tests, including the AV-040 update and conflict scenarios and a new search-and-receipts test, were not run.
+- A reviewer checked the change and the test updates by reading them. A sandbox screenshot showed the In Anki view (without delivered notes, so the list was not shown). The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-047 — Settings section
 

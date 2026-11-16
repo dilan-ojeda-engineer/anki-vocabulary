@@ -5,6 +5,7 @@ import { getLocalWebStatus, getWorkspace } from './api';
 import { AppHeader } from './AppHeader';
 import { CardWorkspace } from './CardWorkspace';
 import { ConnectionSettings } from './ConnectionSettings';
+import { DeliveryReceipts } from './DeliveryReceipts';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
@@ -271,6 +272,7 @@ export function App() {
             ) : (
               <p>Loading workspace…</p>
             )}
+            <DeliveryReceipts active={view === 'anki'} />
           </div>
 
           <div className="view" hidden={view !== 'settings'}>

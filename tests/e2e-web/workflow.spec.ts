@@ -1,6 +1,7 @@
 import { loadFixtureCards } from '../helpers/fixture-cards';
 import { expect, test } from './fixtures';
 import {
+  openView,
   approveCurrentCard,
   batchBar,
   deliverOneCard,
@@ -158,6 +159,32 @@ test('delivery needs an explicit confirmation and a lost response is reconciled 
     'notes.create',
   ]);
   expect(world.anki.calls).not.toContain('notes.update');
+});
+
+test('In Anki lists delivered notes with search and shows delivery receipts', async ({
+  page,
+}) => {
+  await deliverOneCard(page);
+  await openView(page, 'In Anki');
+  const receipts = page.getByRole('region', { name: 'Delivery receipts' });
+  await expect(
+    receipts.getByText('awkward · revision 1 · create · complete'),
+  ).toBeVisible();
+
+  const area = page.getByRole('region', { name: 'Update existing Anki notes' });
+  await area
+    .getByRole('button', { name: 'Load supported notes from deck' })
+    .click();
+  const search = area.getByRole('searchbox', { name: 'Search notes' });
+  await search.fill('nothing like this');
+  await expect(area.getByText('No notes match.')).toBeVisible();
+  await search.fill('awk');
+  const row = area.getByRole('button', { name: 'Load awkward' });
+  await row.click();
+  await expect(
+    area.getByRole('heading', { name: 'Loaded: awkward' }),
+  ).toBeVisible();
+  await expect(row).toHaveAttribute('aria-current', 'true');
 });
 
 test('a delivered note is loaded and updated in place', async ({
