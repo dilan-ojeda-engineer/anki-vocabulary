@@ -14,18 +14,32 @@ export async function firstCard() {
   return card!;
 }
 
-export async function previewImport(page: Page, entries: unknown[]) {
-  await page.getByLabel('Input format').selectOption('json');
-  await page
-    .getByLabel('Card text or file contents')
-    .fill(JSON.stringify(entries));
-  await page.getByRole('button', { name: 'Preview import' }).click();
-  return page.getByLabel('Import preview');
+export function importPanel(page: Page) {
+  return page.getByRole('dialog', { name: 'Import cards' });
 }
 
+/** Opens the import panel from the header. */
+export async function openImport(page: Page) {
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(importPanel(page)).toBeVisible();
+  return importPanel(page);
+}
+
+export async function previewImport(page: Page, entries: unknown[]) {
+  const panel = await openImport(page);
+  await panel.getByLabel('Input format').selectOption('json');
+  await panel
+    .getByLabel('Card text or file contents')
+    .fill(JSON.stringify(entries));
+  await panel.getByRole('button', { name: 'Preview import' }).click();
+  return panel.getByLabel('Import preview');
+}
+
+/** Imports through the panel, which closes after saving. */
 export async function importCards(page: Page, entries: unknown[]) {
   const preview = await previewImport(page, entries);
   await preview.getByRole('button', { name: 'Save selected cards' }).click();
+  await expect(importPanel(page)).toBeHidden();
 }
 
 export function reviewArea(page: Page) {

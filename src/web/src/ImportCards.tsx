@@ -73,7 +73,8 @@ function formatForFile(name: string): ImportRequest['format'] {
 export function ImportCards({
   onSaved,
 }: {
-  onSaved: (workspace: Workspace) => void;
+  /** Receives the saved workspace and how many cards were added. */
+  onSaved: (workspace: Workspace, count: number) => void;
 }) {
   const [format, setFormat] = useState<ImportRequest['format']>('paste');
   const [source, setSource] = useState('');
@@ -117,7 +118,7 @@ export function ImportCards({
     setImportError('');
     try {
       const result = await saveCards(previewInput, selected);
-      onSaved(result);
+      onSaved(result, selected.length);
       setPreview(null);
       setPreviewInput(null);
       setSource('');
@@ -157,7 +158,7 @@ export function ImportCards({
       ? preview
       : null;
   return (
-    <section aria-labelledby="import-heading">
+    <div className="import-panel">
       <h2 id="import-heading" tabIndex={-1}>
         Import cards
       </h2>
@@ -234,7 +235,7 @@ export function ImportCards({
           onSave={() => void save()}
         />
       ) : null}
-    </section>
+    </div>
   );
 }
 

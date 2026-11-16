@@ -79,7 +79,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-042 | Application shell with navigation rail and fixed header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-040, AV-041 |
 | AV-043 | Card workspace: card list, card detail, editing, and approval | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
-| AV-045 | Import panel opened from the header | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-045 | Import panel opened from the header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
@@ -172,6 +172,13 @@ Implementation evidence on November 15, 2026:
 - Keep AV-029 behavior: per-entry preview and errors, selection of valid entries, original source preserved, and no model, audio, or Anki operation.
 - After saving, close the panel, confirm how many cards were saved, and show them in the list as needing approval.
 - AV-040 import scenarios pass.
+
+Implementation evidence on November 15, 2026:
+- New: `ImportPanel.tsx`, a modal dialog opened from the header's Import button. Focus starts on its heading, and Esc or Close closes it. It stays mounted, so an unsaved draft survives closing.
+- `ImportCards.tsx` keeps the AV-029 behavior and now reports how many cards were saved. After saving, the panel closes and Cards shows "Saved N card(s). They are in the list as To review…"; the notice clears on navigation. The inline import section left the Cards view.
+- Browser test steps open the panel first; the shell, workflow, and keyboard tests are adjusted.
+- Checks: `npm test` passed (194 unit tests), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run; the browser tests (`npm run test:e2e:web`), including the AV-040 import scenarios, were not run for this change.
+- A reviewer checked the test updates by reading them. The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-046 — In Anki view
 

@@ -10,6 +10,7 @@ import {
   editedMeaning,
   generateQueuedAudio,
   importCards,
+  openImport,
   previewDelivery,
   reviewArea,
 } from './steps';
@@ -191,10 +192,13 @@ test('card keys stay in the card list and detail and leave audio players alone',
   await importTwoCards(page);
   const review = reviewArea(page);
 
-  // Ctrl+Enter in the import box must not approve the open card.
-  await page.getByLabel('Card text or file contents').fill('draft');
+  // Ctrl+Enter in the import panel must not approve the open card.
+  const panel = await openImport(page);
+  await panel.getByLabel('Card text or file contents').fill('draft');
   await page.keyboard.press('Control+Enter');
-  await page.getByLabel('Card text or file contents').press('ArrowRight');
+  await panel.getByLabel('Card text or file contents').press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
   await expect(
     review.getByRole('button', { name: 'Approve this revision' }),
   ).toBeEnabled();

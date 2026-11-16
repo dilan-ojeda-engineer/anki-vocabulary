@@ -34,7 +34,7 @@ test('the rail switches views by keyboard and marks the current one', async ({
   // Only the active view is shown and announced; focus moves to its heading.
   await expect(visibleViewHeadings(page)).toHaveText(['In Anki']);
   await expect(page.getByRole('heading', { name: 'In Anki' })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Import cards' })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Import cards' })).toBeHidden();
 
   // From the view heading, Shift+Tab walks back through Settings and In Anki to Cards.
   await page.keyboard.press('Shift+Tab');
@@ -56,11 +56,16 @@ test('the header opens connection settings and import', async ({ page }) => {
     page.getByRole('heading', { name: 'Anki connection' }),
   ).toBeFocused();
 
+  // Import opens a panel over Cards with focus on its heading; Esc closes it.
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(visibleViewHeadings(page)).toHaveText(['Cards']);
+  const panel = page.getByRole('dialog', { name: 'Import cards' });
+  await expect(panel).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Import cards' }),
+    panel.getByRole('heading', { name: 'Import cards' }),
   ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(visibleViewHeadings(page)).toHaveText(['Cards']);
 });
 
 test('unsaved card edits block navigation and explain why', async ({

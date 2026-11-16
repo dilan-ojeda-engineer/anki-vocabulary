@@ -39,6 +39,12 @@ test('import previews every entry and saves only the valid ones', async ({
   await expect(preview.getByText(/^meaning: /)).toBeVisible();
 
   await preview.getByRole('button', { name: 'Save selected cards' }).click();
+  await expect(page.getByRole('dialog', { name: 'Import cards' })).toBeHidden();
+  await expect(
+    page.getByText('Saved 2 card(s). They are in the list as To review', {
+      exact: false,
+    }),
+  ).toBeVisible();
   await expect(page.getByText('2 card(s) saved locally')).toBeVisible();
   await expect(reviewArea(page).getByText('Card 1 of 2')).toBeVisible();
 });

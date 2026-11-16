@@ -6,10 +6,11 @@ import { AppHeader } from './AppHeader';
 import { CardWorkspace } from './CardWorkspace';
 import { ConnectionSettings } from './ConnectionSettings';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
-import { ImportCards } from './ImportCards';
+import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
 import type { View } from './NavigationRail';
 import { SpeechSettings } from './SpeechSettings';
+import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
 /** A short status for the header and the full guidance for Settings. */
@@ -80,6 +81,8 @@ export function App() {
   const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
   const [cardDirty, setCardDirty] = useState(false);
   const [workspaceError, setWorkspaceError] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importNotice, setImportNotice] = useState<Notice | null>(null);
   // A new object on every navigation, so focus moves even within one view.
   const [navigation, setNavigation] = useState<{
     view: View;
@@ -152,7 +155,10 @@ export function App() {
 
   const navigationBlocked = cardDirty || updateNavigationBlocked;
   function navigate(next: View, focusId = `${next}-view-heading`) {
-    if (!navigationBlocked) setNavigation({ view: next, focusId });
+    if (navigationBlocked) return;
+    // The import notice belongs to the moment after saving.
+    setImportNotice(null);
+    setNavigation({ view: next, focusId });
   }
   const bumpAudio = () => setAudioRefreshVersion((value) => value + 1);
 
@@ -176,8 +182,26 @@ export function App() {
           setEditingDeckId(null);
         }}
         deckLocked={updateNavigationBlocked}
-        onImport={() => navigate('cards', 'import-heading')}
+        // Not navigate(): the panel, not a view heading, takes focus.
+        onImport={() => {
+          if (navigationBlocked) return;
+          setNavigation({ view: 'cards', focusId: null });
+          setImportNotice(null);
+          setImportOpen(true);
+        }}
         navigationBlocked={navigationBlocked}
+      />
+      <ImportPanel
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSaved={(saved, count) => {
+          setWorkspace(saved);
+          setImportOpen(false);
+          setImportNotice({
+            tone: 'success',
+            text: `Saved ${count} card(s). They are in the list as To review; approve each one to unlock audio.`,
+          });
+        }}
       />
       <div className="app-body">
         <NavigationRail
@@ -194,7 +218,7 @@ export function App() {
             <h1 id="cards-view-heading" tabIndex={-1}>
               Cards
             </h1>
-            <ImportCards onSaved={setWorkspace} />
+            <StatusMessage notice={importNotice} />
             <WorkspaceStatus
               loaded={!!workspace}
               failed={workspaceError}
