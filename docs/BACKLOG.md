@@ -30,7 +30,7 @@ The owner requested these future tasks on November 3, 2026, after the [Anki note
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Implemented on branch `feat/AV-037-smaller-note-layout` (not committed); live Anki check passed; schema review pending | Unassigned / Unassigned | AV-034, AV-035; note structure review |
+| AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Merged to `main` on November 16, 2026 at the owner's request; live Anki check passed; schema review and acceptance pending | Unassigned / Unassigned | AV-034, AV-035; note structure review |
 | AV-038 | Preview and migrate supported existing notes to the smaller layout while preserving identity and scheduling | P2 / compatibility | Backlog; deferred, not started | Unassigned / Unassigned | AV-037; disposable studied-note fixtures |
 | AV-039 | Select Anki note/card templates and adapt editing, preview, and audio controls through saved field mappings | P2 / flexibility | Backlog; deferred, not started | Unassigned / Unassigned | AV-035; explicit mapping/identity design for supported and arbitrary note types |
 
