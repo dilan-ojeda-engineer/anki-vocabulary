@@ -8,7 +8,8 @@ import { DeliveryReceipts } from './DeliveryReceipts';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
-import type { View } from './NavigationRail';
+import { viewLabels } from './views';
+import type { View } from './views';
 import { SettingsView } from './SettingsView';
 import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
@@ -173,6 +174,8 @@ export function App() {
   return (
     <div className="app-shell">
       <AppHeader
+        title={viewLabels[view]}
+        headingId={`${view}-view-heading`}
         connection={chip}
         onOpenConnection={() => navigate('settings', 'connection-heading')}
         decks={anki?.status === 'connected' ? anki.decks : null}
@@ -214,26 +217,25 @@ export function App() {
           }
         />
         <main>
-          <div className="view" hidden={view !== 'cards'}>
-            <h1 id="cards-view-heading" tabIndex={-1}>
-              Cards
-            </h1>
-            <StatusMessage notice={importNotice} />
-            <WorkspaceStatus
-              loaded={!!workspace}
-              failed={workspaceError}
-              onRetry={() => void retryWorkspace()}
-            />
+          <div className="view cards-view" hidden={view !== 'cards'}>
+            <div className="view-notices">
+              <StatusMessage notice={importNotice} />
+              <WorkspaceStatus
+                loaded={!!workspace}
+                failed={workspaceError}
+                onRetry={() => void retryWorkspace()}
+              />
+              {noteOpenForUpdate ? (
+                <p className="status">
+                  A delivered note is open for updating in In Anki. Finish or
+                  close it there to review pending cards.
+                </p>
+              ) : null}
+            </div>
             {workspace ? (
               <>
-                {noteOpenForUpdate ? (
-                  <p className="status">
-                    A delivered note is open for updating in In Anki. Finish or
-                    close it there to review pending cards.
-                  </p>
-                ) : null}
                 {/* Stays mounted while a note is open, so a running batch or send continues. */}
-                <div hidden={noteOpenForUpdate}>
+                <div className="workspace-frame" hidden={noteOpenForUpdate}>
                   <CardWorkspace
                     workspace={workspace}
                     onChange={setWorkspace}
@@ -251,9 +253,6 @@ export function App() {
           </div>
 
           <div className="view" hidden={view !== 'anki'}>
-            <h1 id="anki-view-heading" tabIndex={-1}>
-              In Anki
-            </h1>
             {workspace ? (
               <ExistingNotesPanel
                 key={selectedDeckId}
@@ -275,9 +274,6 @@ export function App() {
           </div>
 
           <div className="view" hidden={view !== 'settings'}>
-            <h1 id="settings-view-heading" tabIndex={-1}>
-              Settings
-            </h1>
             <SettingsView
               active={view === 'settings'}
               detail={detail}

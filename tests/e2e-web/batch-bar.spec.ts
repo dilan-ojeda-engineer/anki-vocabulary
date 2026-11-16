@@ -8,6 +8,7 @@ import {
   deliverOneCard,
   deliveryArea,
   editedMeaning,
+  editFields,
   generateQueuedAudio,
   importCards,
   openDeliveredNote,
@@ -156,7 +157,9 @@ test('disabled batch actions say why', async ({ page }) => {
     bar.getByText('Send: No cards are ready to send.'),
   ).toBeVisible();
 
-  await reviewArea(page)
+  await (
+    await editFields(page)
+  )
     .getByRole('textbox', { name: 'Meaning:' })
     .fill(editedMeaning);
   await expect(

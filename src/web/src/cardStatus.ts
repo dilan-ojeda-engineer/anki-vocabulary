@@ -141,6 +141,24 @@ export function audioLabel(card: Card, audio: AudioSummary | undefined) {
   return `${audio.complete}/${audio.selected} clips${failed}`;
 }
 
+export type ClipSegment = 'complete' | 'failed' | 'missing';
+
+/** The clip bar in the card list: generated clips first, then failed, then the rest. */
+export function clipSegments(
+  card: Card,
+  audio: AudioSummary | undefined,
+): ClipSegment[] {
+  if (!card.included || !isApproved(card) || !audio || audio.unavailable)
+    return [];
+  const complete = audio.scope.length - audio.pending.length;
+  const missing = audio.pending.length - audio.failed;
+  return [
+    ...Array<ClipSegment>(complete).fill('complete'),
+    ...Array<ClipSegment>(audio.failed).fill('failed'),
+    ...Array<ClipSegment>(missing).fill('missing'),
+  ];
+}
+
 export function matchesSearch(card: Card, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;

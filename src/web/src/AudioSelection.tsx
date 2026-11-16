@@ -196,7 +196,7 @@ export function AudioSelection({
           <div className="review-actions">
             <button
               type="button"
-              className="secondary"
+              className="secondary small"
               disabled={busy || !plan.configuration}
               onClick={() => void prepare('missing', [])}
             >
@@ -204,7 +204,7 @@ export function AudioSelection({
             </button>
             <button
               type="button"
-              className="secondary"
+              className="secondary small"
               disabled={
                 busy ||
                 plan.items.every(
@@ -224,7 +224,7 @@ export function AudioSelection({
             </button>
             <button
               type="button"
-              className="secondary"
+              className="secondary small"
               disabled={busy || selected.size === 0}
               onClick={() => void saveSelection([])}
             >
@@ -329,7 +329,7 @@ export function AudioSelection({
                 {item.status === 'invalid' ? (
                   <p>Edit this card field before selecting it for audio.</p>
                 ) : null}
-                <p className="clip-state">
+                <p className={`clip-state ${item.audioState}`}>
                   {item.audioState} · {item.characterCount} characters
                 </p>
                 {item.error ? (
@@ -361,6 +361,7 @@ export function AudioSelection({
                 ) : null}
                 <button
                   type="button"
+                  className="secondary small"
                   disabled={
                     busy || !plan.configuration || item.status === 'invalid'
                   }

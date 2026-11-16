@@ -14,7 +14,7 @@ function sendReason(preview: DeliveryPreview, reviewed: boolean) {
 export function SendPanel({ delivery }: { delivery: Delivery }) {
   const { preview, busy, reviewed } = delivery;
   return (
-    <section aria-labelledby="delivery-heading">
+    <section aria-labelledby="delivery-heading" className="send-panel">
       <h2 id="delivery-heading" tabIndex={-1}>
         Send cards to Anki
       </h2>

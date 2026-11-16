@@ -1,6 +1,6 @@
 import { stageLabels, stageTones } from './cardStatus';
 import type { AudioSummary, Card, CardStage } from './cardStatus';
-import { audioLabel } from './cardStatus';
+import { audioLabel, clipSegments } from './cardStatus';
 import { DisabledReason } from './StatusMessage';
 
 export type Filter = CardStage | 'all';
@@ -14,6 +14,28 @@ const filters: Filter[] = [
   'changed',
 ];
 const listBlockedId = 'card-list-blocked-reason';
+
+/**
+ * One segment per clip that counts for the card: generated, failed, then still
+ * to make. Decorative; the audio label beside it says the same in words.
+ */
+function ClipBar({
+  card,
+  audio,
+}: {
+  card: Card;
+  audio: AudioSummary | undefined;
+}) {
+  const segments = clipSegments(card, audio);
+  if (!segments.length) return null;
+  return (
+    <span className="clip-bar" aria-hidden="true">
+      {segments.map((state, index) => (
+        <i key={index} className={state} />
+      ))}
+    </span>
+  );
+}
 
 /** Search, status filters with live counts, and the cards that match. */
 export function CardList({
@@ -43,17 +65,18 @@ export function CardList({
 }) {
   return (
     <div className="card-list">
-      <h2 id="card-list-heading">Card list</h2>
-      <p>{counts.all} card(s) saved locally</p>
-      <label>
-        Search cards
-        <input
-          type="search"
-          className="search-input"
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-        />
-      </label>
+      <h2 id="card-list-heading" className="visually-hidden">
+        Card list
+      </h2>
+      <input
+        type="search"
+        className="search-input"
+        aria-label="Search cards"
+        placeholder="Search cards"
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+      />
+      <p className="card-meta">{counts.all} card(s) saved locally</p>
       <div className="filter-group" role="group" aria-label="Filter cards">
         {filters.map((item) => (
           <button
@@ -71,6 +94,7 @@ export function CardList({
         <ul className="card-rows" aria-labelledby="card-list-heading">
           {cards.map((card) => {
             const stage = stages.get(card.id) ?? 'review';
+            const summary = audio.get(card.id);
             const current = card.id === selectedId;
             const locked = blocked && !current;
             return (
@@ -88,11 +112,14 @@ export function CardList({
                   <span className="card-row-title">
                     {String(card.fields.target)}
                   </span>
-                  <span className={`stage-badge ${stageTones[stage]}`}>
-                    {stageLabels[stage]}
-                  </span>
-                  <span className="card-row-audio">
-                    {audioLabel(card, audio.get(card.id))}
+                  <ClipBar card={card} audio={summary} />
+                  <span className="card-row-status">
+                    <span className={`stage-badge ${stageTones[stage]}`}>
+                      {stageLabels[stage]}
+                    </span>
+                    <span className="card-row-audio">
+                      {audioLabel(card, summary)}
+                    </span>
                   </span>
                 </button>
               </li>

@@ -229,22 +229,14 @@ export function FocusReview({
       {!approved ? (
         <p className="card-meta">Approve this revision to unlock audio.</p>
       ) : null}
-      <div className="review-actions">
+      <div className="review-actions focus-actions">
         <button
           type="button"
           className="secondary"
           disabled={busy || position <= 0}
           onClick={() => step(-1)}
         >
-          Previous
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={busy || position < 0 || position >= count - 1}
-          onClick={() => step(1)}
-        >
-          Next
+          <span aria-hidden="true">←</span> Previous
         </button>
         <button
           type="button"
@@ -252,6 +244,14 @@ export function FocusReview({
           onClick={() => void approve()}
         >
           {approved ? 'Approved' : 'Approve this revision'}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy || position < 0 || position >= count - 1}
+          onClick={() => step(1)}
+        >
+          Next <span aria-hidden="true">→</span>
         </button>
         <button type="button" className="secondary" onClick={onEdit}>
           Edit

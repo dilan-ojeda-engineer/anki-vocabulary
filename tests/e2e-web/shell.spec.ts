@@ -3,7 +3,9 @@ import { expect, test } from './fixtures';
 import {
   chooseDeck,
   deliverOneCard,
+  editFields,
   firstCard,
+  importButton,
   importCards,
   openDeliveredNote,
   openImport,
@@ -61,7 +63,7 @@ test('the header opens connection settings and import', async ({ page }) => {
   ).toBeFocused();
 
   // Import opens a panel over Cards with focus on its heading; Esc closes it.
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await importButton(page).click();
   const panel = page.getByRole('dialog', { name: 'Import cards' });
   await expect(panel).toBeVisible();
   await expect(
@@ -76,7 +78,7 @@ test('unsaved card edits block navigation and explain why', async ({
   page,
 }) => {
   await importCards(page, [await firstCard()]);
-  const review = reviewArea(page);
+  const review = await editFields(page);
   await review
     .getByRole('textbox', { name: 'Meaning:' })
     .fill('Uncomfortable in a social situation.');
@@ -94,12 +96,8 @@ test('unsaved card edits block navigation and explain why', async ({
   );
   await page.keyboard.press('Enter');
   await expect(visibleViewHeadings(page)).toHaveText(['Cards']);
-  const importButton = page.getByRole('button', {
-    name: 'Import',
-    exact: true,
-  });
-  await expect(importButton).toBeDisabled();
-  await expect(importButton).toHaveAccessibleDescription(
+  await expect(importButton(page)).toBeDisabled();
+  await expect(importButton(page)).toHaveAccessibleDescription(
     /Save or discard your edits/,
   );
 
@@ -149,27 +147,31 @@ test('on desktop the header and rail stay in view while content scrolls', async 
 }) => {
   await page.setViewportSize({ width: 1280, height: 700 });
   await importCards(page, [await firstCard()]);
-  await page.getByRole('main').hover();
+  // The card detail scrolls on its own; its title leaves the view.
+  await reviewArea(page).hover();
   await page.mouse.wheel(0, 3000);
   await expect(
-    page.getByRole('heading', { name: 'Cards', level: 1 }),
+    reviewArea(page).getByRole('heading', { level: 2 }),
   ).not.toBeInViewport();
+  await expect(
+    page.getByRole('heading', { name: 'Cards', level: 1 }),
+  ).toBeInViewport();
 
   const header = await page.getByRole('banner').boundingBox();
   expect(header?.y).toBe(0);
   await expect(
     rail(page).getByRole('button', { name: 'Settings' }),
   ).toBeInViewport();
-  await expect(
-    page.getByRole('button', { name: 'Import', exact: true }),
-  ).toBeInViewport();
+  await expect(importButton(page)).toBeInViewport();
 });
 
 test('reloading or closing with unsaved card edits asks first', async ({
   page,
 }) => {
   await importCards(page, [await firstCard()]);
-  const meaning = reviewArea(page).getByRole('textbox', { name: 'Meaning:' });
+  const meaning = (await editFields(page)).getByRole('textbox', {
+    name: 'Meaning:',
+  });
   await meaning.fill('Uncomfortable in a social situation.');
 
   const dialog = page.waitForEvent('dialog');
@@ -193,9 +195,7 @@ test('unsaved note edits in In Anki block navigation and the deck', async ({
   const cards = rail(page).getByRole('button', { name: 'Cards' });
   await expect(cards).toBeDisabled();
   await expect(cards).toHaveAccessibleDescription(/Save or discard your edits/);
-  await expect(
-    page.getByRole('button', { name: 'Import', exact: true }),
-  ).toBeDisabled();
+  await expect(importButton(page)).toBeDisabled();
   await expect(page.getByLabel('Destination deck')).toBeDisabled();
 
   await area.getByRole('button', { name: 'Discard edits' }).click();

@@ -18,9 +18,13 @@ export function importPanel(page: Page) {
   return page.getByRole('dialog', { name: 'Import cards' });
 }
 
+export function importButton(page: Page) {
+  return page.getByRole('button', { name: 'Import cards', exact: true });
+}
+
 /** Opens the import panel from the header. */
 export async function openImport(page: Page) {
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await importButton(page).click();
   await expect(importPanel(page)).toBeVisible();
   return importPanel(page);
 }
@@ -44,6 +48,13 @@ export async function importCards(page: Page, entries: unknown[]) {
 
 export function reviewArea(page: Page) {
   return page.getByRole('region', { name: 'Card detail' });
+}
+
+/** Opens the card's fields; until then the detail shows only the preview. */
+export async function editFields(page: Page) {
+  const review = reviewArea(page);
+  await review.getByRole('button', { name: 'Edit fields' }).click();
+  return review;
 }
 
 export async function approveCurrentCard(page: Page) {

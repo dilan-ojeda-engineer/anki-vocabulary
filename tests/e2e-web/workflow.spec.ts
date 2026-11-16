@@ -7,6 +7,7 @@ import {
   deliverOneCard,
   deliveryArea,
   editedMeaning,
+  editFields,
   generateQueuedAudio,
   importApprovedCard,
   openDeliveredNote,
@@ -54,12 +55,12 @@ test('editing a card saves a new revision and clears its approval', async ({
   page,
 }) => {
   await importApprovedCard(page);
-  const review = reviewArea(page);
+  const review = await editFields(page);
   await expect(review.getByRole('textbox', { name: 'Target' })).toHaveValue(
     'awkward',
   );
   await expect(
-    review.getByText('Revision 1 · English Coach · Audio'),
+    review.getByText('English Coach · revision 1 · Audio', { exact: false }),
   ).toBeVisible();
 
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
@@ -74,12 +75,14 @@ test('editing a card saves a new revision and clears its approval', async ({
     review.getByText('Approved for this exact revision.'),
   ).toHaveCount(0);
   await expect(
-    review.getByText('Revision 2 · English Coach · To review'),
+    review.getByText('English Coach · revision 2 · To review', {
+      exact: false,
+    }),
   ).toBeVisible();
 
   await page.reload();
   await expect(
-    reviewArea(page).getByRole('textbox', { name: 'Meaning:' }),
+    (await editFields(page)).getByRole('textbox', { name: 'Meaning:' }),
   ).toHaveValue(editedMeaning);
   await approveCurrentCard(page);
 });

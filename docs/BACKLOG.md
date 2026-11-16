@@ -83,7 +83,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Merged to `main` on November 16, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
-| AV-049 | Match the Option B mockup's layout and visual design | P1 / UI | Backlog; requested by the owner on November 16, 2026, not started | Unassigned / Unassigned | AV-042 through AV-048 |
+| AV-049 | Match the Option B mockup's layout and visual design | P1 / UI | Implemented on branch `feat/AV-049-option-b-layout` (not committed); checks pass, owner comparison pending | Unassigned / Unassigned | AV-042 through AV-048 |
 
 AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
 
@@ -258,6 +258,17 @@ Verification:
 - Sandbox screenshots of Cards, Focus review, In Anki, Settings, Import, and Send at 1280 px and at phone width, placed beside the matching mockup state for owner comparison.
 - The existing browser tests (`npm run test:e2e:web`) pass after updating only steps whose labels or regions change; `tests/unit/web-contrast.test.ts` covers any new color pairs.
 - The owner decides whether the result matches the mockup. Passing tests alone do not show that it does.
+
+Implementation evidence on November 16, 2026:
+- Rail and header: `NavigationRail.tsx` draws the dark rail with the app mark and an icon above each label. While edits are unsaved, the reason appears as a callout beside the rail. `AppHeader.tsx` holds the active view's name as the page's only `h1`, which is where navigation moves focus. It also has the status pill, "Deck" with its selector, and a primary "+ Import cards" button. View names live in the new `views.ts`.
+- Cards: `CardList.tsx` is a full-height column. Each row shows a decorative clip bar built by `clipSegments` in `cardStatus.ts`, beside the existing audio text. In `CardReview.tsx`, the card detail opens with one header row: meta line, target, status, Previous/Next, Edit fields, Focus review, the main action, and Approve with its reason. The preview shows by default. Edit fields, the E key, and Focus review's Edit open the fields. They stay open while there are unsaved edits or invalid fields. Include this card moved into the editor, and the Approve reason says so. Copy card text sits in the preview heading. The preview is on the left and the card's audio on the right, in compact rows with state pills.
+- `BatchBar.tsx` is a dark, single-row bar fixed to the foot of the detail column, which scrolls on its own.
+- `styles.css` adds dark chrome tokens, 10 px button corners, a `small` button size, and a shared side gutter. `web-contrast.test.ts` checks the new pairs.
+- The In Anki update flow keeps its always-open fields, now headed "Fields".
+- Decisions: field borders keep the darker AV-041 token, because the mockup's lighter border would fall below 3:1. Filter chips keep their "(n)" counts. The send confirmation stays an inline panel below the card rather than the mockup's modal; this is open for owner decision. Controls for unbuilt features (Note types, Deck tools, voice picker, template selector, `.apkg` export, Appearance) are still left out.
+- Checks: `npm test` passed (210 unit tests, including clip segments and the new contrast pairs). Typecheck, lint, format check, and the web build passed. A sandbox check covered Cards, the editor, the blocked-navigation callout, In Anki, and Settings at 1280 px, and Cards at 375 px with no sideways scrolling. A code review found no critical issues. Its fixes are applied: the focus ring inside the batch preview, the Include hint, a conflict no longer forcing the editor open, focus after Discard, a labelled Previous/Next group, and the hover state of blocked rail items.
+- Browser tests run afterwards on November 16, 2026 at the owner's request: `npm run test:e2e:web` passed 36 of 36. Only their steps changed: "Import cards", opening Edit fields before typing, the new meta text, and the scrolling detail column.
+- Still open: the side-by-side screenshots against the mockup. Fake-provider and sandbox checks only. No real speech; the sandbox only read status and decks from the local Anki. Acceptance remains with the owner.
 
 ## Current local-web acceptance criteria
 

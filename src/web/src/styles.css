@@ -4,7 +4,7 @@
  * tests/unit/web-contrast.test.ts must keep at least 4.5:1 contrast.
  */
 :root {
-  --color-text: #1f2d27;
+  --color-text: #20332c;
   --color-text-muted: #4d5e56;
   --color-placeholder: #66766e;
   --color-page: #f3f5f0;
@@ -19,8 +19,19 @@
   --color-disabled: #e3e8e4;
   --color-on-disabled: #56645d;
   --color-focus: #1f5fbf;
-  --overlay-backdrop: rgb(31 45 39 / 45%);
-  --shadow-surface: 0 18px 50px rgb(41 62 51 / 7%);
+  --overlay-backdrop: rgb(32 51 44 / 45%);
+  --shadow-surface: 0 18px 50px rgb(41 62 51 / 10%);
+
+  /* Dark chrome: the navigation rail and the batch bar. */
+  --color-chrome: #20332c;
+  --color-chrome-hover: #2c443b;
+  --color-on-chrome: #ffffff;
+  --color-on-chrome-muted: #c8d6cd;
+  --color-chrome-border: #8fb5a5;
+  --color-chrome-divider: #3a564b;
+  --color-row-selected: #eef5f0;
+  --color-segment-empty: #dfe5de;
+  --color-segment-failed: #c4473d;
 
   --color-success-text: #1e5a40;
   --color-success-surface: #e6f4ec;
@@ -37,10 +48,12 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 40px;
+  /* Side padding of the content areas; narrower at phone width. */
+  --space-gutter: 28px;
 
   --radius-small: 10px;
   --radius-medium: 12px;
-  --radius-large: 20px;
+  --radius-large: 14px;
   --radius-pill: 999px;
 
   --font-family:
@@ -52,6 +65,8 @@
   --font-weight-strong: 700;
 
   font-family: var(--font-family);
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--color-text);
   background: var(--color-page);
   font-synthesis: none;
@@ -143,13 +158,24 @@ input[type='checkbox'] {
 
 /* Buttons: primary by default; variants are chosen by meaning, not position. */
 button {
-  min-height: 42px;
-  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-accent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-small);
   color: var(--color-on-accent);
   background: var(--color-accent);
+  font-weight: var(--font-weight-label);
   cursor: pointer;
+}
+
+button.small {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--font-size-small);
 }
 
 button.secondary:not(:disabled) {
@@ -236,7 +262,6 @@ button[aria-disabled='true']:not(.chip-button) {
   padding: var(--space-3) 0;
 }
 
-.review-navigation,
 .review-actions {
   display: flex;
   flex-wrap: wrap;
@@ -285,12 +310,6 @@ button[aria-disabled='true']:not(.chip-button) {
   line-height: 1.55;
 }
 
-.audio-selection {
-  margin-top: 28px;
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
-
 .audio-items {
   display: grid;
   gap: var(--space-3);
@@ -334,33 +353,44 @@ pre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-5);
-  padding: var(--space-3) var(--space-5);
+  gap: 10px var(--space-4);
+  padding: 10px var(--space-5);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
-.app-name {
-  margin: 0;
-  color: var(--color-accent);
-  font-weight: var(--font-weight-strong);
+/* The active view's title; navigation moves focus here. */
+.view-title {
+  margin: 0 6px 0 0;
+  font-size: 15px;
+}
+
+.header-spacer {
+  flex: 1;
 }
 
 /* Tone colors come from the shared status rules above. */
 .status-chip {
-  margin-right: auto;
   border-radius: var(--radius-pill);
   color: var(--color-info-text);
   background: var(--color-info-surface);
 }
 
 .chip-button {
-  min-height: 34px;
-  padding: 0 14px;
-  border-color: currentcolor;
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
   color: inherit;
   background: inherit;
-  font-weight: var(--font-weight-label);
+  font-size: 12px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentcolor;
 }
 
 .deck-picker {
@@ -369,12 +399,15 @@ pre {
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  font-size: 13px;
 }
 
 .deck-picker select {
   width: auto;
   min-width: 200px;
-  min-height: 40px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
 }
 
 .deck-picker span {
@@ -383,55 +416,105 @@ pre {
 
 .app-body {
   display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   min-height: 0;
 }
 
+/* The dark navigation rail: the app mark, then one icon and label per view. */
 .rail {
-  overflow-y: auto;
-  padding: var(--space-5) var(--space-3);
-  border-right: 1px solid var(--color-border);
-  background: var(--color-surface-subtle);
+  position: relative;
+  padding: var(--space-3) var(--space-2);
+  background: var(--color-chrome);
+}
+
+.rail-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 10px;
+  border-radius: var(--radius-small);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  font-weight: var(--font-weight-strong);
 }
 
 .rail ul {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .rail-item {
+  flex-direction: column;
+  gap: var(--space-1);
   width: 100%;
-  border-radius: var(--radius-small);
-  text-align: left;
+  min-height: 0;
+  padding: 10px var(--space-1);
+  font-size: 11px;
+  line-height: 1.2;
 }
 
-.rail-item:not(:disabled) {
+.rail-item:not([aria-current='page']) {
   border-color: transparent;
-  color: var(--color-text);
+  color: var(--color-on-chrome-muted);
   background: transparent;
 }
 
+.rail-item:not([aria-current='page'], [aria-disabled='true']):hover {
+  color: var(--color-on-chrome);
+  background: var(--color-chrome-hover);
+}
+
 .rail-item[aria-current='page'] {
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  border-color: var(--color-success-surface);
+  color: var(--color-success-text);
+  background: var(--color-success-surface);
+}
+
+.rail-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail :focus-visible,
+.batch-row :focus-visible {
+  outline-color: var(--color-on-chrome);
+}
+
+/* Why navigation is blocked: a callout beside the rail, over the content. */
+.rail .disabled-reason {
+  position: absolute;
+  bottom: var(--space-4);
+  left: calc(100% + var(--space-2));
+  z-index: 20;
+  width: 240px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-small);
+  color: var(--color-on-chrome);
+  background: var(--color-chrome);
+  box-shadow: var(--shadow-surface);
   font-weight: var(--font-weight-label);
 }
 
 /* Only the content scrolls, so the header and rail stay in place. */
 main {
   overflow-y: auto;
-  padding: var(--space-5) max(var(--space-4), calc((100% - 1200px) / 2))
-    var(--space-6);
 }
 
-.view > h1 {
-  margin: var(--space-2) 0 0;
-  font-size: 1.8rem;
+.view:not(.cards-view) {
+  padding: var(--space-5) max(var(--space-gutter), calc((100% - 1200px) / 2))
+    var(--space-6);
 }
 
 .visually-hidden {
@@ -453,12 +536,15 @@ main {
 }
 
 section {
-  margin-top: var(--space-6);
-  padding: clamp(22px, 4vw, 34px);
+  margin-top: var(--space-4);
+  padding: 20px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background: var(--color-surface);
-  box-shadow: var(--shadow-surface);
+}
+
+.view:not(.cards-view) > :first-child {
+  margin-top: 0;
 }
 
 .section-heading {
@@ -470,67 +556,89 @@ section {
 
 h2 {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: 15px;
 }
 
-/* Card workspace: the list beside the selected card's detail. */
+h3 {
+  font-size: 15px;
+}
+
+/* Card workspace: a full-height list column beside the selected card's detail. */
+.cards-view:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.view-notices:not(:empty) {
+  padding: var(--space-3) var(--space-gutter) 0;
+}
+
+.view-notices .status {
+  margin: 0 0 var(--space-3);
+}
+
+.workspace-frame {
+  flex: 1;
+  min-height: 0;
+}
+
 .card-workspace {
   display: grid;
-  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-  margin-top: var(--space-6);
-}
-
-.card-workspace > section {
-  margin-top: 0;
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  height: 100%;
 }
 
 .card-list {
-  position: sticky;
-  top: 0;
-  max-height: calc(100dvh - 160px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   overflow-y: auto;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-large);
+  padding: 14px;
+  border-right: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
-.card-list label {
-  margin: var(--space-3) 0;
+.card-list .card-meta {
+  margin: 0;
 }
 
 .search-input {
-  min-height: 40px;
-  padding: 0 var(--space-3);
+  min-height: 38px;
+  padding: 0 10px;
   border: 1px solid var(--color-field-border);
-  border-radius: var(--radius-small);
+  border-radius: 8px;
   background: var(--color-surface);
 }
 
 .filter-group {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .filter-button {
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  font-size: var(--font-size-small);
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
 }
 
-.filter-button[aria-pressed='true'] {
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+.filter-button:not(:disabled) {
+  border-color: var(--color-border);
+}
+
+.filter-button[aria-pressed='true']:not(:disabled) {
+  border-color: var(--color-chrome);
+  color: var(--color-on-chrome);
+  background: var(--color-chrome);
 }
 
 .card-rows {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -538,41 +646,80 @@ h2 {
 .card-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  gap: 2px 10px;
   width: 100%;
   min-height: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-medium);
+  padding: 10px var(--space-3);
+  justify-content: stretch;
   text-align: left;
+  font-weight: var(--font-weight-normal);
 }
 
 .card-row:not([aria-disabled='true']) {
-  border-color: var(--color-border);
+  border-color: transparent;
   color: var(--color-text);
+  background: transparent;
+}
+
+.card-row:not([aria-disabled='true']):hover {
   background: var(--color-surface-subtle);
 }
 
-.card-row[aria-current='true'] {
-  box-shadow: inset 0 0 0 2px var(--color-accent);
+.card-row[aria-current='true']:not([aria-disabled='true']) {
+  border-color: var(--color-chrome-border);
+  background: var(--color-row-selected);
 }
 
 .card-row-title {
-  font-weight: var(--font-weight-label);
+  font-weight: var(--font-weight-strong);
+}
+
+.card-row-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  grid-column: 1;
 }
 
 .card-row-audio {
-  grid-column: 1 / -1;
-  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* One segment per clip: generated, failed, or still to make. */
+.clip-bar {
+  display: flex;
+  gap: 2px;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.clip-bar i {
+  width: 6px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--color-segment-empty);
+}
+
+.clip-bar i.complete {
+  background: var(--color-accent);
+}
+
+.clip-bar i.failed {
+  background: var(--color-segment-failed);
 }
 
 /* Tone colors come from the shared status rules; info is the default. */
 .stage-badge {
-  padding: 0 var(--space-2);
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
   color: var(--color-info-text);
   background: var(--color-info-surface);
-  font-size: var(--font-size-small);
+  font-size: 12px;
   font-weight: var(--font-weight-label);
+  white-space: nowrap;
 }
 
 .card-meta,
@@ -582,8 +729,144 @@ h2 {
   font-size: var(--font-size-small);
 }
 
-.main-action {
-  margin-top: var(--space-4);
+/* The detail column scrolls on its own; the batch bar stays at its foot. */
+.workspace-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.card-detail,
+.send-panel {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.card-detail {
+  flex: 1;
+  padding: 22px var(--space-gutter);
+}
+
+.send-panel {
+  padding: 0 var(--space-gutter) var(--space-5);
+}
+
+.detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px var(--space-3);
+}
+
+.detail-title {
+  margin-right: auto;
+}
+
+.detail-title .card-meta {
+  margin: 0;
+}
+
+.card-detail .detail-title h2 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.detail-actions,
+.review-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.action-with-reason {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.action-with-reason .card-meta,
+.action-with-reason .disabled-reason {
+  margin: 0;
+  font-size: 12px;
+}
+
+.card-detail > .status {
+  margin: var(--space-4) 0 0;
+}
+
+/* Preview on the left, the card's audio on the right. */
+.detail-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin-top: 18px;
+}
+
+.detail-column {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.column-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.column-heading h3 {
+  margin: 0 auto 0 0;
+}
+
+.card-preview .card-side {
+  margin: 10px 0 0;
+}
+
+.card-preview details {
+  margin-top: 10px;
+}
+
+/* The editor opened by "Edit fields". */
+.edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+
+.edit-panel h3,
+.edit-panel label,
+.edit-panel .review-actions,
+.edit-panel p {
+  margin: 0;
+}
+
+.field-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.field-list label {
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.edit-panel textarea {
+  padding: 9px 12px;
 }
 
 /* In Anki: the note list beside the open note's update flow. */
@@ -680,11 +963,16 @@ h2 {
   margin: var(--space-5) 0;
 }
 
+.focus-actions {
+  justify-content: center;
+}
+
 .focus-side {
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-large);
+  padding: 32px;
+  border: 0;
+  border-radius: 18px;
   background: var(--color-surface);
+  box-shadow: var(--shadow-surface);
   font-size: 1.1rem;
   line-height: 1.6;
 }
@@ -731,39 +1019,112 @@ h2 {
   justify-content: flex-end;
 }
 
-/* Batch bar: counts and batch actions, kept in view at the bottom of Cards. */
+/* Batch bar: a dark bar kept at the foot of the card detail. */
 .batch-bar {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  margin-top: var(--space-5);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-large);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-surface);
+  margin-top: auto;
+  padding: 14px var(--space-gutter);
+  color: var(--color-on-chrome);
+  background: var(--color-chrome);
 }
 
-.batch-bar .review-actions {
-  margin: var(--space-2) 0;
+.batch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
 }
 
 .batch-summary {
+  flex: 1 1 260px;
   margin: 0;
-  font-weight: var(--font-weight-label);
+  color: var(--color-on-chrome-muted);
+  font-size: 13px;
 }
 
-/* Compact clip rows in the card detail. */
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.batch-bar .disabled-reason {
+  color: var(--color-on-chrome-muted);
+}
+
+.batch-bar .card-side {
+  margin-bottom: var(--space-3);
+  color: var(--color-text);
+}
+
+.batch-bar > .status {
+  margin: var(--space-3) 0 0;
+}
+
+button.on-chrome:not(:disabled) {
+  border-color: var(--color-chrome-border);
+  color: var(--color-on-chrome);
+  background: transparent;
+}
+
+button.inverse:not(:disabled) {
+  border-color: var(--color-surface);
+  color: var(--color-chrome);
+  background: var(--color-surface);
+}
+
+/* The card's audio: compact rows with a label, the text, and play or state. */
+.audio-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.audio-selection > h3 {
+  margin: 0;
+}
+
+.audio-selection .review-actions {
+  margin: var(--space-1) 0;
+  gap: var(--space-2);
+}
+
+.audio-selection .status {
+  margin: var(--space-1) 0;
+}
+
+.audio-items.compact {
+  gap: 0;
+  margin: 0;
+}
+
 .audio-items.compact li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) 10px;
   align-items: center;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
 }
 
 .audio-items.compact label {
   margin: 0;
+  font-size: 13px;
+  font-weight: var(--font-weight-label);
+}
+
+.audio-items.compact .clip-text {
+  margin: 0;
+  color: var(--color-text);
 }
 
 .audio-items.compact .clip-text,
@@ -777,7 +1138,6 @@ h2 {
 .audio-items.compact li > button {
   grid-column: 2;
   grid-row: 1;
-  min-height: 34px;
 }
 
 .audio-items.compact audio {
@@ -785,17 +1145,40 @@ h2 {
   height: 32px;
 }
 
-.clip-state {
-  font-size: var(--font-size-small);
+/* Clip states read like the list's status pills. */
+.audio-items .clip-state {
+  justify-self: start;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--color-on-disabled);
+  background: var(--color-disabled);
+  font-size: 12px;
+  font-weight: var(--font-weight-label);
+}
+
+.audio-items .clip-state.complete {
+  color: var(--color-success-text);
+  background: var(--color-success-surface);
+}
+
+.audio-items .clip-state:is(.failed, .paused) {
+  color: var(--color-error-text);
+  background: var(--color-error-surface);
 }
 
 @media (max-width: 1100px) {
+  .cards-view:not([hidden]),
   .card-workspace {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
+    height: auto;
   }
   .card-list {
-    position: static;
     max-height: 360px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .workspace-detail {
+    overflow: visible;
   }
 }
 
@@ -811,6 +1194,9 @@ h2 {
 
 /* Phone width: the page scrolls normally and the rail becomes a bottom bar. */
 @media (max-width: 640px) {
+  :root {
+    --space-gutter: var(--space-4);
+  }
   html {
     scroll-padding-bottom: 140px;
   }
@@ -831,9 +1217,10 @@ h2 {
     inset: auto 0 0;
     z-index: 10;
     overflow: visible;
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--color-border);
-    border-right: 0;
+    padding: var(--space-1) var(--space-3);
+  }
+  .rail-mark {
+    display: none;
   }
   .rail ul {
     flex-direction: row;
@@ -841,12 +1228,16 @@ h2 {
   .rail li {
     flex: 1;
   }
-  .rail-item {
-    text-align: center;
+  .rail .disabled-reason {
+    bottom: calc(100% + var(--space-2));
+    left: var(--space-3);
   }
   main {
     overflow: visible;
     padding-bottom: 140px;
+  }
+  .action-with-reason {
+    align-items: flex-start;
   }
   .batch-bar {
     bottom: 72px;

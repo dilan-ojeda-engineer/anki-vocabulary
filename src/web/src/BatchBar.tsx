@@ -21,10 +21,6 @@ export function BatchBar({
   const { preview } = batch;
   return (
     <div className="batch-bar" role="region" aria-label="Batch actions">
-      <p className="batch-summary">
-        {totals.review} to review · {totals.missing} missing clips ·{' '}
-        {totals.failed} failed · {totals.ready} ready to send
-      </p>
       {preview ? (
         <div
           className="card-side"
@@ -57,41 +53,60 @@ export function BatchBar({
           </div>
         </div>
       ) : null}
-      <div className="review-actions">
-        <button
-          type="button"
-          disabled={batch.busy || !!generateReason || !!preview}
-          aria-describedby={
-            generateReason ? 'batch-generate-reason' : undefined
-          }
-          onClick={() => void batch.prepare()}
-        >
-          Generate missing and retry failed
-        </button>
-        <button
-          type="button"
-          disabled={sending || !!sendReason}
-          aria-describedby={sendReason ? 'batch-send-reason' : undefined}
-          onClick={onSend}
-        >
-          Send ready cards
-        </button>
-        {batch.running ? (
-          <button type="button" className="secondary" onClick={batch.stop}>
-            Stop after this card
-          </button>
-        ) : null}
+      <div className="batch-row">
+        <strong>Batch</strong>
+        <p className="batch-summary">
+          {totals.review} to review · {totals.missing} missing clips ·{' '}
+          {totals.failed} failed · {totals.ready} ready to send
+        </p>
+        <div className="batch-actions">
+          {batch.running ? (
+            <button
+              type="button"
+              className="on-chrome small"
+              onClick={batch.stop}
+            >
+              Stop after this card
+            </button>
+          ) : null}
+          <div className="action-with-reason">
+            <button
+              type="button"
+              className="on-chrome small"
+              disabled={batch.busy || !!generateReason || !!preview}
+              aria-describedby={
+                generateReason ? 'batch-generate-reason' : undefined
+              }
+              onClick={() => void batch.prepare()}
+            >
+              Generate missing and retry failed
+            </button>
+            <DisabledReason
+              id="batch-generate-reason"
+              reason={
+                batch.busy
+                  ? null
+                  : generateReason && `Generate: ${generateReason}`
+              }
+            />
+          </div>
+          <div className="action-with-reason">
+            <button
+              type="button"
+              className="inverse small"
+              disabled={sending || !!sendReason}
+              aria-describedby={sendReason ? 'batch-send-reason' : undefined}
+              onClick={onSend}
+            >
+              Send ready cards
+            </button>
+            <DisabledReason
+              id="batch-send-reason"
+              reason={sending ? null : sendReason && `Send: ${sendReason}`}
+            />
+          </div>
+        </div>
       </div>
-      <DisabledReason
-        id="batch-generate-reason"
-        reason={
-          batch.busy ? null : generateReason && `Generate: ${generateReason}`
-        }
-      />
-      <DisabledReason
-        id="batch-send-reason"
-        reason={sending ? null : sendReason && `Send: ${sendReason}`}
-      />
       <StatusMessage notice={batch.notice} />
     </div>
   );

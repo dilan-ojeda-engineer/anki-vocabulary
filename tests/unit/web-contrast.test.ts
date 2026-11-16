@@ -61,6 +61,15 @@ const pairs = [
   ['error-text', 'surface-subtle'],
   ['info-text', 'info-surface'],
   ['text-muted', 'info-surface'],
+  // Dark chrome: the navigation rail and the batch bar.
+  ['on-chrome', 'chrome'],
+  ['on-chrome', 'chrome-hover'],
+  ['on-chrome-muted', 'chrome'],
+  ['on-chrome-muted', 'chrome-hover'],
+  ['chrome', 'surface'],
+  ['text', 'row-selected'],
+  ['text-muted', 'row-selected'],
+  ['success-text', 'row-selected'],
 ] as const;
 
 // Field borders and the focus ring are non-text boundaries: WCAG 1.4.11 asks for 3:1.
@@ -68,6 +77,8 @@ it.each([
   ['field-border', 'surface'],
   ['focus', 'surface'],
   ['focus', 'page'],
+  ['chrome-border', 'chrome'],
+  ['on-chrome', 'chrome'],
 ] as const)('%s on %s meets 3:1', async (boundary, background) => {
   const palette = await tokens();
   const ratio = contrast(

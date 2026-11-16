@@ -23,6 +23,15 @@ import type { CardStage } from './cardStatus';
 
 type Card = Workspace['cards'][number];
 
+/** List fields as editable text, one item per line. */
+function listDraftsFor(fields: Record<string, unknown>) {
+  return Object.fromEntries(
+    coachFields
+      .filter((field) => field.kind === 'text-list')
+      .map((field) => [field.key, (fields[field.key] as string[]).join('\n')]),
+  );
+}
+
 export function CardReview({
   workspace,
   cardId,
@@ -51,6 +60,8 @@ export function CardReview({
 }) {
   const [focusOnOpen, setFocusOnOpen] = useState(false);
   const [focusReview, setFocusReview] = useState(false);
+  // Each request opens the card's editor once, with the cursor in its first field.
+  const [editRequest, setEditRequest] = useState(0);
   const card =
     workspace.cards.find((item) => item.id === cardId) ?? workspace.cards[0];
   if (!card)
@@ -80,14 +91,7 @@ export function CardReview({
           onChange={onChange}
           onEdit={() => {
             setFocusReview(false);
-            // After the dialog closes, put the cursor in the card's first field.
-            requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>(
-                  '.card-workspace .review-grid textarea',
-                )
-                ?.focus(),
-            );
+            setEditRequest((value) => value + 1);
           }}
           onClose={() => setFocusReview(false)}
         />
@@ -99,6 +103,7 @@ export function CardReview({
         count={ids.length}
         onStep={step}
         onOpenFocus={updateMode ? undefined : () => setFocusReview(true)}
+        editRequest={editRequest}
         focusOnOpen={focusOnOpen && !focusReview}
         onFocused={() => setFocusOnOpen(false)}
         stage={stage}
@@ -119,6 +124,7 @@ function CardEditor({
   count,
   onStep,
   onOpenFocus,
+  editRequest,
   focusOnOpen,
   onFocused,
   stage,
@@ -136,6 +142,8 @@ function CardEditor({
   onStep: (offset: -1 | 1) => void;
   /** Opens focus review; absent in the In Anki update flow. */
   onOpenFocus?: (() => void) | undefined;
+  /** A new value opens the editor with the cursor in the first field. */
+  editRequest: number;
   focusOnOpen: boolean;
   onFocused: () => void;
   stage: CardStage | undefined;
@@ -149,29 +157,21 @@ function CardEditor({
   const [fields, setFields] = useState<Record<string, unknown>>(() =>
     structuredClone(card.fields),
   );
-  const [listDrafts, setListDrafts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      coachFields
-        .filter((field) => field.kind === 'text-list')
-        .map((field) => [
-          field.key,
-          (card.fields[field.key] as string[]).join('\n'),
-        ]),
-    ),
+  const [listDrafts, setListDrafts] = useState(() =>
+    listDraftsFor(card.fields),
   );
   const [included, setIncluded] = useState(card.included);
   const [message, setMessage] = useState<Notice | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
+  // In Cards the fields open on request; the In Anki update flow always shows them.
+  const [editing, setEditing] = useState(false);
+  const focusFieldRef = useRef(false);
+  const seenEditRequest = useRef(editRequest);
   const validation = coachFieldSchema.safeParse(fields);
   const dirty =
     JSON.stringify(fields) !== JSON.stringify(card.fields) ||
-    coachFields.some(
-      (field) =>
-        field.kind === 'text-list' &&
-        listDrafts[field.key] !==
-          (card.fields[field.key] as string[]).join('\n'),
-    ) ||
+    JSON.stringify(listDrafts) !== JSON.stringify(listDraftsFor(card.fields)) ||
     included !== card.included;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -210,6 +210,43 @@ function CardEditor({
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Unique per editor: the Cards and In Anki editors can both be mounted.
   const headingId = useId();
+  // Unsaved or invalid drafts keep the fields open.
+  const showFields = updateMode || editing || dirty || !validation.success;
+
+  function focusFirstField() {
+    rootRef.current
+      ?.querySelector<HTMLElement>('.field-list textarea')
+      ?.focus();
+  }
+
+  /** Shows the fields if needed and puts the cursor in the first one. */
+  function openEditor() {
+    if (showFields) {
+      focusFirstField();
+      return;
+    }
+    focusFieldRef.current = true;
+    setEditing(true);
+  }
+
+  function resetDraft() {
+    setFields(structuredClone(card.fields));
+    setListDrafts(listDraftsFor(card.fields));
+    setIncluded(card.included);
+  }
+
+  useEffect(() => {
+    if (editRequest === seenEditRequest.current) return;
+    seenEditRequest.current = editRequest;
+    openEditor();
+  });
+
+  // Runs after each render: once the editor is shown, put the cursor in it.
+  useEffect(() => {
+    if (!focusFieldRef.current || !showFields) return;
+    focusFieldRef.current = false;
+    focusFirstField();
+  });
 
   function changeField(
     key: string,
@@ -253,16 +290,7 @@ function CardEditor({
             })
           : next,
       );
-      setListDrafts(
-        Object.fromEntries(
-          coachFields
-            .filter((field) => field.kind === 'text-list')
-            .map((field) => [
-              field.key,
-              (validation.data[field.key] as string[]).join('\n'),
-            ]),
-        ),
-      );
+      setListDrafts(listDraftsFor(validation.data));
       setMessage({ tone: 'success', text: 'Saved.' });
     } catch (error) {
       if (saved) onChange(saved);
@@ -396,91 +424,39 @@ function CardEditor({
       else if (action === 'approve' && canApprove) void approve();
       else if (action === 'previous' && canPrevious) onStep(-1);
       else if (action === 'next' && canNext) onStep(1);
-      else if (action === 'edit')
-        rootRef.current
-          ?.querySelector<HTMLElement>('.review-grid textarea')
-          ?.focus();
+      else if (action === 'edit') openEditor();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
 
-  return (
-    <section
-      ref={rootRef}
-      {...(updateMode
-        ? { 'aria-labelledby': headingId }
-        : { 'aria-label': 'Card detail' })}
-      className="review-section"
+  const approveReason = busy
+    ? null
+    : dirty
+      ? 'Save your changes first.'
+      : !validation.success
+        ? 'Fix the fields marked above first.'
+        : !included
+          ? 'Open Edit fields and tick Include this card to approve it.'
+          : null;
+
+  // Cards uses compact buttons; the In Anki update flow keeps full-size ones.
+  const size = updateMode ? '' : ' small';
+  const copyButton = (
+    <button
+      type="button"
+      className={`secondary${size}`}
+      disabled={dirty || !validation.success || busy}
+      onClick={() => void copy()}
     >
-      <div className="section-heading">
-        <div>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
-            {updateMode ? '1. Edit card' : String(card.fields.target)}
-          </h2>
-          {!updateMode ? (
-            <p className="card-meta">
-              Revision {card.revision} · English Coach
-              {stage ? ` · ${stageLabels[stage]}` : ''}
-            </p>
-          ) : null}
-        </div>
-        <span className={`review-status ${status.tone}`}>{status.label}</span>
-      </div>
-      {!updateMode ? <MainAction stage={dirty ? undefined : stage} /> : null}
-      {onOpenFocus ? (
-        <div className="review-actions">
-          <button
-            type="button"
-            className="secondary"
-            disabled={dirty}
-            onClick={onOpenFocus}
-          >
-            Focus review
-          </button>
-          <DisabledReason
-            reason={
-              dirty ? 'Save or discard your edits to open focus review.' : null
-            }
-          />
-        </div>
-      ) : null}
-      {!updateMode ? (
-        <div className="review-navigation">
-          <button
-            type="button"
-            className="secondary"
-            disabled={!canPrevious}
-            onClick={() => onStep(-1)}
-          >
-            Previous
-          </button>
-          <span>
-            {position < 0
-              ? 'Hidden by the current filter'
-              : `Card ${position + 1} of ${count}`}
-          </span>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!canNext}
-            onClick={() => onStep(1)}
-          >
-            Next
-          </button>
-        </div>
-      ) : null}
-      {!updateMode && shortcutsActive ? (
-        <p className="shortcut-help">
-          Keys: ← → change card · E edit · Ctrl+S save · Ctrl+Enter approve ·
-          Esc leave field
-        </p>
-      ) : null}
-      {dirty ? (
-        <p role="status" className="status warning">
-          Unsaved edits. Save or discard before changing cards.
-        </p>
-      ) : null}
+      Copy card text
+    </button>
+  );
+
+  // Built only while shown.
+  const fieldEditor = showFields ? (
+    <div className={updateMode ? undefined : 'edit-panel'}>
+      <h3>{updateMode ? 'Fields' : 'Edit fields'}</h3>
       {!updateMode ? (
         <label>
           <input
@@ -497,134 +473,228 @@ function CardEditor({
           is sent to Anki yet.
         </p>
       )}
-      <div className="review-grid">
-        <div>
-          <h3>Fields</h3>
-          {coachFields.map((field) => {
-            const value = fields[field.key];
-            const text = Array.isArray(value)
-              ? (listDrafts[field.key] ?? '')
-              : typeof value === 'string'
-                ? value
-                : '';
-            return (
-              <label key={field.key}>
-                {field.label}
-                <textarea
-                  disabled={busy}
-                  rows={field.kind === 'text-list' ? 5 : 2}
-                  value={text}
-                  onChange={(event) =>
-                    changeField(
-                      field.key,
-                      event.target.value,
-                      field.kind === 'text-list',
-                      field.kind === 'text' && field.nullable,
-                    )
-                  }
-                />
-                {field.kind === 'text-list' ? (
-                  <span>One item per line</span>
-                ) : null}
-              </label>
-            );
-          })}
-        </div>
-        <div>
-          <h3>Card preview</h3>
-          {sides ? (
-            <>
-              <article className="card-side">
-                <h4>Front</h4>
-                <pre>{sides.front}</pre>
-              </article>
-              <article className="card-side">
-                <h4>Back</h4>
-                <pre>{sides.back}</pre>
-              </article>
-            </>
-          ) : (
-            <p className="issue">
-              Fix the fields below to restore the preview.
-            </p>
-          )}
-          {!validation.success ? (
-            <ul className="issue">
-              {validation.error.issues.map((issue, i) => (
-                <li key={i}>
-                  {issue.path.join('.')}: {issue.message}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <details>
-            <summary>Original imported source</summary>
-            <pre>{card.originalText}</pre>
-          </details>
-        </div>
+      <div className="field-list">
+        {coachFields.map((field) => {
+          const value = fields[field.key];
+          const text = Array.isArray(value)
+            ? (listDrafts[field.key] ?? '')
+            : typeof value === 'string'
+              ? value
+              : '';
+          return (
+            <label key={field.key}>
+              {field.label}
+              <textarea
+                disabled={busy}
+                rows={field.kind === 'text-list' ? 5 : 2}
+                value={text}
+                onChange={(event) =>
+                  changeField(
+                    field.key,
+                    event.target.value,
+                    field.kind === 'text-list',
+                    field.kind === 'text' && field.nullable,
+                  )
+                }
+              />
+              {field.kind === 'text-list' ? (
+                <span>One item per line</span>
+              ) : null}
+            </label>
+          );
+        })}
       </div>
+      {!updateMode ? (
+        <p className="card-meta">
+          Saving creates a new revision and removes approval. Changed text also
+          marks its clips as no longer current.
+        </p>
+      ) : null}
       <div className="review-actions">
-        <button type="button" disabled={!canSave} onClick={() => void save()}>
+        <button
+          type="button"
+          className={updateMode ? undefined : 'small'}
+          disabled={!canSave}
+          onClick={() => void save()}
+        >
           {updateMode ? 'Save and continue' : 'Save changes'}
         </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={!dirty || busy}
-          onClick={() => {
-            setFields(structuredClone(card.fields));
-            setListDrafts(
-              Object.fromEntries(
-                coachFields
-                  .filter((field) => field.kind === 'text-list')
-                  .map((field) => [
-                    field.key,
-                    (card.fields[field.key] as string[]).join('\n'),
-                  ]),
-              ),
-            );
-            setIncluded(card.included);
-            setMessage({ tone: 'info', text: 'Unsaved edits discarded.' });
-          }}
-        >
-          Discard edits
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={dirty || !validation.success || busy}
-          onClick={() => void copy()}
-        >
-          Copy card text
-        </button>
-        {!updateMode ? (
+        {updateMode || dirty || !validation.success ? (
           <button
             type="button"
-            disabled={!canApprove}
-            onClick={() => void approve()}
+            className={`secondary${size}`}
+            disabled={!dirty || busy}
+            onClick={() => {
+              resetDraft();
+              setMessage({ tone: 'info', text: 'Unsaved edits discarded.' });
+              // The pressed button is replaced; keep focus in the card.
+              headingRef.current?.focus();
+            }}
           >
-            {approved ? 'Approved' : 'Approve this revision'}
+            Discard edits
           </button>
+        ) : (
+          <button
+            type="button"
+            className="secondary small"
+            disabled={busy}
+            onClick={() => {
+              setEditing(false);
+              headingRef.current?.focus();
+            }}
+          >
+            Close editor
+          </button>
+        )}
+        {updateMode ? copyButton : null}
+      </div>
+    </div>
+  ) : null;
+
+  const preview = (
+    <div className="card-preview">
+      <div className="column-heading">
+        <h3>{showFields && !updateMode ? 'Live preview' : 'Card preview'}</h3>
+        {!updateMode ? copyButton : null}
+      </div>
+      {sides ? (
+        <>
+          <article className="card-side">
+            <h4>Front</h4>
+            <pre>{sides.front}</pre>
+          </article>
+          <article className="card-side">
+            <h4>Back</h4>
+            <pre>{sides.back}</pre>
+          </article>
+        </>
+      ) : (
+        <p className="issue">Fix the fields to restore the preview.</p>
+      )}
+      {!validation.success ? (
+        <ul className="issue">
+          {validation.error.issues.map((issue, i) => (
+            <li key={i}>
+              {issue.path.join('.')}: {issue.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <details>
+        <summary>Original imported source</summary>
+        <pre>{card.originalText}</pre>
+      </details>
+    </div>
+  );
+
+  return (
+    <section
+      ref={rootRef}
+      {...(updateMode
+        ? { 'aria-labelledby': headingId }
+        : { 'aria-label': 'Card detail' })}
+      className={updateMode ? 'review-section' : 'review-section card-detail'}
+    >
+      <div className="detail-header">
+        <div className="detail-title">
+          {!updateMode ? (
+            <p className="card-meta">
+              {position < 0
+                ? 'Hidden by the current filter'
+                : `Card ${position + 1} of ${count}`}{' '}
+              · English Coach · revision {card.revision}
+              {stage ? ` · ${stageLabels[stage]}` : ''}
+            </p>
+          ) : null}
+          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+            {updateMode ? '1. Edit card' : String(card.fields.target)}
+          </h2>
+        </div>
+        <span className={`review-status ${status.tone}`}>{status.label}</span>
+        {!updateMode ? (
+          <div className="detail-actions">
+            <div
+              className="review-navigation"
+              role="group"
+              aria-label="Change card"
+            >
+              <button
+                type="button"
+                className="secondary small"
+                disabled={!canPrevious}
+                onClick={() => onStep(-1)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="secondary small"
+                disabled={!canNext}
+                onClick={() => onStep(1)}
+              >
+                Next
+              </button>
+            </div>
+            {!showFields ? (
+              <button
+                type="button"
+                className="secondary small"
+                onClick={openEditor}
+              >
+                Edit fields
+              </button>
+            ) : null}
+            {onOpenFocus ? (
+              <button
+                type="button"
+                className="secondary small"
+                disabled={dirty}
+                aria-describedby={dirty ? 'focus-review-reason' : undefined}
+                onClick={onOpenFocus}
+              >
+                Focus review
+              </button>
+            ) : null}
+            <MainAction stage={dirty ? undefined : stage} />
+            {!approved || dirty ? (
+              <div className="action-with-reason">
+                <button
+                  type="button"
+                  className="small"
+                  disabled={!canApprove}
+                  onClick={() => void approve()}
+                >
+                  Approve this revision
+                </button>
+                {approveReason ? (
+                  <DisabledReason reason={approveReason} />
+                ) : (
+                  <p className="card-meta">Checks this exact revision.</p>
+                )}
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
-      {!updateMode && (!approved || dirty) ? (
-        <DisabledReason
-          reason={
-            busy
-              ? null
-              : dirty
-                ? 'Save your changes first.'
-                : !validation.success
-                  ? 'Fix the fields marked above first.'
-                  : !included
-                    ? 'Include this card to approve it.'
-                    : null
-          }
-        />
+      {!updateMode ? (
+        <>
+          <StageNotice stage={dirty ? undefined : stage} />
+          {dirty ? (
+            <p role="status" className="status warning">
+              Unsaved edits. Save or discard before changing cards.
+            </p>
+          ) : null}
+          <DisabledReason
+            id="focus-review-reason"
+            reason={
+              dirty ? 'Save or discard your edits to open focus review.' : null
+            }
+          />
+        </>
       ) : null}
       <StatusMessage notice={message} />
       {conflict ? (
-        <div>
+        <div className="review-actions">
           {dirty ? (
             <button
               type="button"
@@ -646,15 +716,39 @@ function CardEditor({
           </button>
         </div>
       ) : null}
-      {!updateMode && approved && !dirty ? (
-        <AudioSelection
-          card={card}
-          onChange={onChange}
-          refreshVersion={audioRefreshVersion}
-          onGenerated={onAudioChanged}
-        />
-      ) : !updateMode ? (
-        <p className="status">Approve this revision to unlock audio.</p>
+      {updateMode ? (
+        <div className="review-grid">
+          {fieldEditor}
+          {preview}
+        </div>
+      ) : (
+        <div className="detail-columns">
+          <div className="detail-column">
+            {fieldEditor}
+            {preview}
+          </div>
+          <div className="detail-column">
+            {approved && !dirty ? (
+              <AudioSelection
+                card={card}
+                onChange={onChange}
+                refreshVersion={audioRefreshVersion}
+                onGenerated={onAudioChanged}
+              />
+            ) : (
+              <div className="audio-selection">
+                <h3>Audio</h3>
+                <p className="status">Approve this revision to unlock audio.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {!updateMode && shortcutsActive ? (
+        <p className="shortcut-help">
+          Keys: ← → change card · E edit · Ctrl+S save · Ctrl+Enter approve ·
+          Esc leave field
+        </p>
       ) : null}
     </section>
   );
@@ -667,7 +761,7 @@ function MainAction({ stage }: { stage: CardStage | undefined }) {
     return (
       <button
         type="button"
-        className="main-action"
+        className="small"
         onClick={() => focus('audio-selection-heading')}
       >
         Prepare audio
@@ -677,12 +771,17 @@ function MainAction({ stage }: { stage: CardStage | undefined }) {
     return (
       <button
         type="button"
-        className="main-action"
+        className="small"
         onClick={() => focus('delivery-heading')}
       >
         Go to sending
       </button>
     );
+  return null;
+}
+
+/** What a delivered card's state means for Anki. */
+function StageNotice({ stage }: { stage: CardStage | undefined }) {
   if (stage === 'changed')
     return (
       <p className="status warning">

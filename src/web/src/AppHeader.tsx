@@ -10,8 +10,10 @@ type Deck = Extract<
 
 // The reason shown by NavigationRail while navigation is blocked.
 const blockedReasonId = 'navigation-blocked-reason';
-/** Fixed header: live Anki status, destination deck, and Import. */
+/** Fixed header: the view's title, live Anki status, destination deck, and Import. */
 export function AppHeader({
+  title,
+  headingId,
   connection,
   onOpenConnection,
   decks,
@@ -21,6 +23,9 @@ export function AppHeader({
   onImport,
   navigationBlocked,
 }: {
+  title: string;
+  /** Navigation moves focus here, so it changes with the view. */
+  headingId: string;
   connection: Notice;
   onOpenConnection: () => void;
   decks: readonly Deck[] | null;
@@ -37,7 +42,9 @@ export function AppHeader({
       : null;
   return (
     <header className="app-header">
-      <p className="app-name">Anki Vocabulary Studio</p>
+      <h1 id={headingId} tabIndex={-1} className="view-title">
+        {title}
+      </h1>
       <div role="status" className={`status-chip ${connection.tone}`}>
         <button
           type="button"
@@ -50,6 +57,7 @@ export function AppHeader({
           }
           onClick={onOpenConnection}
         >
+          <span className="status-dot" aria-hidden="true" />
           {connection.text}
         </button>
       </div>
@@ -58,8 +66,9 @@ export function AppHeader({
       </span>
       {decks ? (
         <label className="deck-picker">
-          Destination deck
+          Deck
           <select
+            aria-label="Destination deck"
             value={selectedDeckId}
             disabled={deckLocked}
             onChange={(event) => {
@@ -93,14 +102,15 @@ export function AppHeader({
           </span>
         </label>
       ) : null}
+      <span className="header-spacer" />
       <button
         type="button"
-        className="secondary"
+        className="small"
         aria-disabled={navigationBlocked || undefined}
         aria-describedby={navigationBlocked ? blockedReasonId : undefined}
         onClick={onImport}
       >
-        Import
+        <span aria-hidden="true">+</span> Import cards
       </button>
     </header>
   );

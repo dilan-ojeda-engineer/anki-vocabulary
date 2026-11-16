@@ -3,6 +3,7 @@ import {
   audioLabel,
   batchTotals,
   cardStage,
+  clipSegments,
   isApproved,
   matchesSearch,
   sentRevision,
@@ -173,6 +174,35 @@ describe('card stages', () => {
       scope: ['target'],
       pending: [],
     });
+  });
+
+  it('draws one clip segment per clip in scope, generated first', () => {
+    const approved = card({
+      approval,
+      audioSelection: selection(['target', 'frontExample', 'examples:0']),
+    });
+    const audio = summarizeAudio(
+      approved,
+      review({
+        target: 'missing',
+        frontExample: 'failed',
+        'examples:0': 'complete',
+      }),
+    );
+    expect(clipSegments(approved, audio)).toEqual([
+      'complete',
+      'failed',
+      'missing',
+    ]);
+    // Nothing to draw before approval, for excluded cards, or when unknown.
+    expect(clipSegments(card(), audio)).toEqual([]);
+    expect(clipSegments(card({ approval, included: false }), audio)).toEqual(
+      [],
+    );
+    expect(clipSegments(approved, undefined)).toEqual([]);
+    expect(
+      clipSegments(approved, { ...summary(0, 0), unavailable: true }),
+    ).toEqual([]);
   });
 
   it('searches every field, including list items', () => {

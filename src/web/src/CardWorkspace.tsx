@@ -119,21 +119,21 @@ export function CardWorkspace({
   });
 
   return (
-    <>
-      <div className="card-workspace">
-        <CardList
-          cards={visible}
-          stages={stages}
-          audio={audio}
-          counts={counts}
-          filter={filter}
-          onFilter={setFilter}
-          query={query}
-          onQuery={setQuery}
-          selectedId={selected?.id ?? null}
-          onSelect={setSelectedId}
-          blocked={dirty}
-        />
+    <div className="card-workspace">
+      <CardList
+        cards={visible}
+        stages={stages}
+        audio={audio}
+        counts={counts}
+        filter={filter}
+        onFilter={setFilter}
+        query={query}
+        onQuery={setQuery}
+        selectedId={selected?.id ?? null}
+        onSelect={setSelectedId}
+        blocked={dirty}
+      />
+      <div className="workspace-detail">
         <CardReview
           workspace={workspace}
           cardId={selected?.id}
@@ -146,20 +146,20 @@ export function CardWorkspace({
           onAudioChanged={onAudioChanged}
           onDirtyChange={onDirtyChange}
         />
+        <SendPanel delivery={delivery} />
+        <BatchBar
+          totals={totals}
+          batch={batch}
+          generateReason={generateReason(dirty, totals)}
+          sendReason={sendReason(dirty, ankiConnected, deckId, ready.length)}
+          sending={delivery.busy}
+          onSend={() =>
+            void delivery
+              .prepare(ready)
+              .then(() => document.getElementById('delivery-heading')?.focus())
+          }
+        />
       </div>
-      <SendPanel delivery={delivery} />
-      <BatchBar
-        totals={totals}
-        batch={batch}
-        generateReason={generateReason(dirty, totals)}
-        sendReason={sendReason(dirty, ankiConnected, deckId, ready.length)}
-        sending={delivery.busy}
-        onSend={() =>
-          void delivery
-            .prepare(ready)
-            .then(() => document.getElementById('delivery-heading')?.focus())
-        }
-      />
-    </>
+    </div>
   );
 }

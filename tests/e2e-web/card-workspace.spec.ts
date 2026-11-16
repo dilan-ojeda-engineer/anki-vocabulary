@@ -8,6 +8,7 @@ import {
   openDeliveredNote,
   deliveryArea,
   editedMeaning,
+  editFields,
   generateQueuedAudio,
   importCards,
   openImport,
@@ -97,7 +98,9 @@ test('search narrows the list across all fields', async ({ page }) => {
 test('unsaved edits keep the open card in place', async ({ page }) => {
   await importTwoCards(page);
   await expect(detailTitle(page)).toHaveText('awkward');
-  const meaning = reviewArea(page).getByRole('textbox', { name: 'Meaning:' });
+  const meaning = (await editFields(page)).getByRole('textbox', {
+    name: 'Meaning:',
+  });
   await meaning.fill(editedMeaning);
 
   const other = cardList(page).getByRole('button', { name: /draining/ });
@@ -124,10 +127,10 @@ test('saving an edit clears approval and returns the card to review', async ({
   await approveCurrentCard(page);
   await expect(filter(page, 'Audio')).toHaveText('Audio (1)');
 
-  const review = reviewArea(page);
+  const review = await editFields(page);
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
   await review.getByRole('button', { name: 'Save changes' }).click();
-  await expect(review.getByText('Revision 2 · English Coach')).toBeVisible();
+  await expect(review.getByText(/English Coach · revision 2/)).toBeVisible();
   await expect(filter(page, 'To review')).toHaveText('To review (2)');
   await expect(filter(page, 'Audio')).toHaveText('Audio (0)');
   await expect(
@@ -161,7 +164,7 @@ test('keyboard shortcuts move, edit, save, and approve without sending', async (
   await expect(detailTitle(page)).toBeFocused();
 
   await page.keyboard.press('Control+s');
-  await expect(reviewArea(page).getByText(/^Revision 2/)).toBeVisible();
+  await expect(reviewArea(page).getByText(/revision 2/)).toBeVisible();
 
   await page.keyboard.press('Control+Enter');
   await expect(
@@ -218,11 +221,11 @@ test('a sent card edited later is listed separately until updated in Anki', asyn
 }) => {
   await deliverOneCard(page);
   await expect(filter(page, 'Sent')).toHaveText('Sent (1)');
-  const review = reviewArea(page);
+  const review = await editFields(page);
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
   await review.getByRole('button', { name: 'Save changes' }).click();
 
-  await expect(review.getByText(/^Revision 2/)).toBeVisible();
+  await expect(review.getByText(/revision 2/)).toBeVisible();
   await expect(filter(page, 'Sent')).toHaveText('Sent (0)');
   await expect(filter(page, 'Changed after sending')).toHaveText(
     'Changed after sending (1)',
@@ -288,9 +291,13 @@ test('focus review works by keyboard and returns to the same card', async ({
   await page.keyboard.press('Escape');
   await expect(focus).toBeHidden();
   await expect(detailTitle(page)).toHaveText('draining');
+  // Approved cards show their state instead of an Approve button.
   await expect(
-    reviewArea(page).getByRole('button', { name: 'Approved' }),
-  ).toBeDisabled();
+    reviewArea(page).getByText('Approved', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    reviewArea(page).getByRole('button', { name: 'Approve this revision' }),
+  ).toHaveCount(0);
   expect(world.anki.calls).not.toContain('notes.create');
 });
 
@@ -298,7 +305,7 @@ test('focus review is unavailable with unsaved edits, and Edit returns to the ed
   page,
 }) => {
   await importTwoCards(page);
-  const review = reviewArea(page);
+  const review = await editFields(page);
   await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
   await expect(
     review.getByRole('button', { name: 'Focus review' }),
