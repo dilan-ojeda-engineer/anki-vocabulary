@@ -83,6 +83,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Merged to `main` on November 16, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
+| AV-049 | Match the Option B mockup's layout and visual design | P1 / UI | Backlog; requested by the owner on November 16, 2026, not started | Unassigned / Unassigned | AV-042 through AV-048 |
 
 AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
 
@@ -232,6 +233,31 @@ Implementation evidence on November 15, 2026:
 - Leaving keeps the card shown in focus review selected. Workspace shortcuts pause while it is open.
 - Checks: `npm test` passed (199 unit tests, including the layout), and typecheck and lint passed. At the owner's request, `npm run test:e2e:web` then passed 36 of 36, including two new tests (keyboard use and return to the same card; unsaved-edit block and Edit). That run first found a real bug: focus review read the audio once while closed, so clips generated afterwards had no players. It now loads clips each time it opens.
 - The owner asked for the merge on November 16, 2026; no independent human peer review is recorded, and acceptance remains open.
+
+### Proposed AV-049 — Match the Option B layout and visual design
+
+On November 16, 2026 the owner compared the running app with the clickable Option B board (`OptionB.dc.html` on the [design canvas](https://claude.ai/artifact/B2oPGe2LZX7eZ6WzrSsajJ)) and decided that the UI must look like the mockup. AV-042 through AV-048 delivered Option B's behavior, but their criteria did not require its layout, so existing panels moved into the shell with little restyling. A side-by-side check at 1280 px found these differences, which this task removes:
+
+- **Navigation rail:** a narrow dark rail (about 76 px, `#20332c`) with the app mark at the top and an icon above each label (Cards, In Anki, Settings). The active item uses the light success surface. It replaces the wide light text sidebar. At phone width it remains the AV-042 bottom bar.
+- **Header:** the active view's name, the Anki status pill (opening connection settings), "Deck" with its selector next to the status, a spacer, and a primary "+ Import cards" button.
+- **Cards view structure:** no page heading and no boxed panels. The card list is a full-height white column (about 240–280 px) with a right border beside the detail area. Search, filter chips with counts, and rows follow the mockup. Each row shows the target, its status pill, and a six-segment clip bar (generated, failed, or not yet) instead of "No clips selected".
+- **Card detail header:** one row with a small meta line ("Card N of M · English Coach · revision R") above the target as a large heading, then the status pill and Edit fields, Focus review, and Approve revision (with its reason below) on the right.
+- **Fields:** by default the detail shows the read-only Anki-style preview. "Edit fields" opens the editor with a live preview, Save changes, and Discard. Saving still creates a new revision and clears approval. The full set of English Coach fields stays editable; only its placement changes.
+- **Detail columns:** the preview on the left and that card's audio on the right, side by side on wide screens and stacked on narrow ones.
+- **Audio rows:** compact rows with the placement label, its text, and either a play button or a status pill (Missing, Failed, After approval). Per-clip generate and retry, include controls, and the voice stay available without making each row a separate box.
+- **Batch bar:** a dark full-width bar fixed to the bottom of the detail area, in one row on wide screens: "Batch", the summary, then the generate and send actions, with the send reason below the send button. It no longer floats over the content as a white box.
+- **Visual tokens:** colors, radii, spacing, and type match the mockup's palette (Inter, `#2f6a55` accent, `#20332c` dark surfaces, `#f3f5f0` page) through the AV-041 tokens. Contrast stays at 4.5:1 for text.
+
+Keep unchanged:
+- Server API, exact-revision approval, separate send confirmation, receipts, and reconciliation.
+- Controls that exist today but are not drawn in the mockup, placed to fit its layout: Previous/Next, include/exclude for the card, clip selection, copy card text, the "Changed after sending" filter, disabled reasons, and the unsaved-edit protection.
+- No control before its feature exists: Note types, Deck tools, the voice picker, the template selector, `.apkg` export, and Appearance stay out until their tasks deliver them.
+- The In Anki, Settings, Import, Send, and Focus review views take the same rail, header, tokens, and panel style; their content stays as AV-045 to AV-048 built it.
+
+Verification:
+- Sandbox screenshots of Cards, Focus review, In Anki, Settings, Import, and Send at 1280 px and at phone width, placed beside the matching mockup state for owner comparison.
+- The existing browser tests (`npm run test:e2e:web`) pass after updating only steps whose labels or regions change; `tests/unit/web-contrast.test.ts` covers any new color pairs.
+- The owner decides whether the result matches the mockup. Passing tests alone do not show that it does.
 
 ## Current local-web acceptance criteria
 
