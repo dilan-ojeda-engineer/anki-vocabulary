@@ -31,3 +31,12 @@ export const localWebStatusSchema = z.strictObject({
 });
 
 export type LocalWebStatus = z.infer<typeof localWebStatusSchema>;
+
+/** Read-only facts for Settings. Never contains credentials. */
+export const appInfoSchema = z.strictObject({
+  version: z.string().min(1),
+  ankiEndpoint: z.string().min(1),
+  dataDirectory: z.string().min(1),
+});
+
+export type AppInfo = z.infer<typeof appInfoSchema>;

@@ -97,7 +97,9 @@ export function SpeechSettings({ onChanged }: { onChanged: () => void }) {
   }
   return (
     <section aria-labelledby="speech-settings-heading">
-      <h2 id="speech-settings-heading">Speech settings</h2>
+      <h2 id="speech-settings-heading" tabIndex={-1}>
+        Speech settings
+      </h2>
       <p>
         ElevenLabs · Sarah. Paste your key once to save it with Windows
         encryption for this Windows account. Saved keys are kept separately from

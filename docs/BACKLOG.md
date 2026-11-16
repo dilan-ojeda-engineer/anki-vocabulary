@@ -81,7 +81,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-044 | Per-card audio section and batch bar with send confirmation | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
 | AV-045 | Import panel opened from the header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
-| AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-042 |
+| AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
 
 AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
@@ -202,6 +202,17 @@ Implementation evidence on November 15, 2026:
 - Cards & review stores import defaults (format and note type) that each import still shows. It never stores a default destination deck that authorizes delivery.
 - Data & storage shows the workspace location and counts read-only. Backup, restore, and clean-up actions appear only when separately implemented. About shows the application version and required notices.
 - Preferences persist on the local server or in browser storage with safe fallbacks. Secrets never enter preferences or logs.
+
+Implementation evidence on November 15, 2026:
+- New: `SettingsView.tsx` with category links and six sections (Anki connection, Speech, Cards & review, Data & storage, Keyboard shortcuts, About), and `preferences.ts`, which stores browser preferences with safe fallbacks and never holds secrets. The remembered deck moved onto it.
+- No Appearance section yet; it waits for a theme switch.
+- A new read-only `GET /api/info` returns the app version, the AnkiConnect address, and the workspace folder. It is validated by `appInfoSchema` and carries no credentials.
+- Anki connection shows status with version and profile, the read-only address, and Reconnect (renamed from Refresh), and states that nothing is sent automatically.
+- Speech keeps the existing key actions unchanged.
+- Cards & review stores the default import format, which the import panel starts with and still shows. The note type is shown as English Coach, the only supported type. No default deck is stored.
+- Data & storage shows the workspace folder and saved, approved, and sent card counts, read-only. Keyboard shortcuts lists the card keys. About shows the version and notices (not affiliated with Anki or ElevenLabs; the user's ElevenLabs plan terms apply to generated audio).
+- Checks: `npm test` passed (197 unit tests, including the info route and preferences fallbacks), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run; the browser tests, including a new Settings test and the renamed Reconnect step, were not run.
+- The note type is shown as a fixed fact (English Coach, the only profile) rather than a stored default; the owner can still ask for a stored setting. The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
 
 ### Proposed AV-048 — Focus review mode
 

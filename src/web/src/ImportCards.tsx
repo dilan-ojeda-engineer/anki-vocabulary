@@ -6,6 +6,7 @@ import type {
 } from '../../shared/card-import';
 import { previewCards, saveCards } from './api';
 import { DisabledReason, StatusMessage } from './StatusMessage';
+import { readImportFormat } from './preferences';
 
 const cardTextPlaceholder = `awkward
 “I felt awkward asking for help.”
@@ -71,13 +72,24 @@ function formatForFile(name: string): ImportRequest['format'] {
 
 /** Paste or choose cards, preview each entry, and save the valid ones locally. */
 export function ImportCards({
+  open,
   onSaved,
 }: {
+  /** Whether the panel is showing; an empty form picks up the current default format. */
+  open: boolean;
   /** Receives the saved workspace and how many cards were added. */
   onSaved: (workspace: Workspace, count: number) => void;
 }) {
-  const [format, setFormat] = useState<ImportRequest['format']>('paste');
+  const [format, setFormat] =
+    useState<ImportRequest['format']>(readImportFormat);
   const [source, setSource] = useState('');
+  // On opening (React's adjust-state-during-render pattern), an empty form
+  // starts with the default from Settings; a draft keeps its own format.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && !source.trim()) setFormat(readImportFormat());
+  }
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [previewInput, setPreviewInput] = useState<ImportRequest | null>(null);
   const fileReadVersion = useRef(0);
@@ -119,6 +131,7 @@ export function ImportCards({
     try {
       const result = await saveCards(previewInput, selected);
       onSaved(result, selected.length);
+      setFormat(readImportFormat());
       setPreview(null);
       setPreviewInput(null);
       setSource('');

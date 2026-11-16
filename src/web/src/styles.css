@@ -610,6 +610,41 @@ h2 {
   }
 }
 
+/* Settings: category links and read-only facts. */
+.settings-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-nav a {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-label);
+}
+
+.settings-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.settings-facts > div {
+  display: contents;
+}
+
+.settings-facts dt {
+  font-weight: var(--font-weight-label);
+}
+
+.settings-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Import panel: a modal over the workspace. */
 .import-dialog {
   width: min(900px, calc(100% - 2 * var(--space-4)));

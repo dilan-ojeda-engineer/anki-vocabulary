@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { localWebStatusSchema } from '../shared/local-web';
-import type { LocalWebStatus } from '../shared/local-web';
+import { appInfoSchema, localWebStatusSchema } from '../shared/local-web';
+import type { AppInfo, LocalWebStatus } from '../shared/local-web';
 import {
   approveCardRequestSchema,
   importRequestSchema,
@@ -67,6 +67,7 @@ export function createApiHandler(options: {
   delivery?: DeliveryService;
   speechSettings?: SpeechSettingsService;
   notes?: NoteUpdateService;
+  info?: AppInfo;
 }) {
   return async (
     request: IncomingMessage,
@@ -625,6 +626,10 @@ export function createApiHandler(options: {
           ? { 'X-Workspace-Token': options.sessionToken }
           : {},
       );
+      return true;
+    }
+    if (url.pathname === '/api/info' && options.info) {
+      sendJson(response, 200, appInfoSchema.parse(options.info));
       return true;
     }
     if (url.pathname !== '/api/status') {

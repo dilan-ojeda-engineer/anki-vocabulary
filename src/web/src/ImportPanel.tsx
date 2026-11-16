@@ -43,7 +43,7 @@ export function ImportPanel({
           Close
         </button>
       </div>
-      <ImportCards onSaved={onSaved} />
+      <ImportCards open={open} onSaved={onSaved} />
     </dialog>
   );
 }

@@ -4,6 +4,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createServer as createViteServer } from 'vite';
@@ -25,6 +26,20 @@ export type LocalWebServerOptions = {
   anki: AnkiConnectClient;
   speechSettings: SpeechSettingsService;
 };
+
+async function readAppVersion(): Promise<string> {
+  try {
+    const parsed = JSON.parse(
+      // Found from this module, so the start folder does not matter.
+      await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
+    ) as {
+      version?: unknown;
+    };
+    return typeof parsed.version === 'string' ? parsed.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 /** Builds the services and serves the API and React UI on loopback only. */
 export async function startLocalWebServer(options: LocalWebServerOptions) {
@@ -62,6 +77,11 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     delivery,
     notes,
     sessionToken: randomUUID(),
+    info: {
+      version: await readAppVersion(),
+      ankiEndpoint: anki.endpoint,
+      dataDirectory: resolve(dataDirectory),
+    },
   });
   const server = createServer((request, response) => {
     // handle() catches its own errors, so the returned promise never rejects.

@@ -70,6 +70,21 @@ it('serves the API and UI on its loopback port and rejects other hosts', async (
     (await get(server.url, '/api/status', `attacker.test:${port}`)).status,
   ).toBe(403);
 
+  const info = await get(server.url, '/api/info');
+  expect(info.status).toBe(200);
+  const parsed = JSON.parse(info.body) as Record<string, unknown>;
+  expect(parsed).toEqual({
+    version: expect.stringMatching(/^\d+\.\d+\.\d+/),
+    ankiEndpoint: 'http://127.0.0.1:8765/api/v1',
+    dataDirectory: expect.stringMatching(/data$/),
+  });
+  // Settings info carries exactly these facts and no credentials.
+  expect(Object.keys(parsed).sort()).toEqual([
+    'ankiEndpoint',
+    'dataDirectory',
+    'version',
+  ]);
+
   const page = await get(server.url, '/');
   expect(page.status).toBe(200);
   expect(page.body).toContain('<div id="root">');

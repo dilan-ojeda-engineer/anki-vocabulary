@@ -4,13 +4,12 @@ import type { Workspace } from '../../shared/card-import';
 import { getLocalWebStatus, getWorkspace } from './api';
 import { AppHeader } from './AppHeader';
 import { CardWorkspace } from './CardWorkspace';
-import { ConnectionSettings } from './ConnectionSettings';
 import { DeliveryReceipts } from './DeliveryReceipts';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
 import type { View } from './NavigationRail';
-import { SpeechSettings } from './SpeechSettings';
+import { SettingsView } from './SettingsView';
 import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
@@ -279,13 +278,15 @@ export function App() {
             <h1 id="settings-view-heading" tabIndex={-1}>
               Settings
             </h1>
-            <ConnectionSettings
+            <SettingsView
+              active={view === 'settings'}
               detail={detail}
               loading={loading}
               blocked={updateNavigationBlocked}
-              onRefresh={() => void refresh()}
+              onReconnect={() => void refresh()}
+              onSpeechChanged={bumpAudio}
+              workspace={workspace}
             />
-            <SpeechSettings onChanged={bumpAudio} />
           </div>
         </main>
       </div>

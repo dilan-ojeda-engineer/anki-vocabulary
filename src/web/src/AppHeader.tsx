@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { LocalWebStatus } from '../../shared/local-web';
 import type { Notice } from './StatusMessage';
+import { readLastDeck, saveLastDeck } from './preferences';
 
 type Deck = Extract<
   LocalWebStatus['anki'],
@@ -9,25 +10,6 @@ type Deck = Extract<
 
 // The reason shown by NavigationRail while navigation is blocked.
 const blockedReasonId = 'navigation-blocked-reason';
-const lastDeckKey = 'anki-vocabulary-studio.last-deck';
-
-// The remembered deck is only a hint; it never selects a delivery destination.
-function readLastDeck(): string | null {
-  try {
-    return localStorage.getItem(lastDeckKey);
-  } catch {
-    return null;
-  }
-}
-
-function rememberDeck(name: string) {
-  try {
-    localStorage.setItem(lastDeckKey, name);
-  } catch {
-    /* Browser storage is optional. */
-  }
-}
-
 /** Fixed header: live Anki status, destination deck, and Import. */
 export function AppHeader({
   connection,
@@ -83,7 +65,7 @@ export function AppHeader({
             onChange={(event) => {
               const deck = decks.find((item) => item.id === event.target.value);
               if (deck) {
-                rememberDeck(deck.name);
+                saveLastDeck(deck.name);
                 setLastDeck(deck.name);
               }
               onSelectDeck(event.target.value);

@@ -127,7 +127,7 @@ export async function openView(
 /** Re-reads the Anki connection from Settings, then returns to Cards. */
 export async function refreshAnkiConnection(page: Page) {
   await openView(page, 'Settings');
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await openView(page, 'Cards');
 }
 

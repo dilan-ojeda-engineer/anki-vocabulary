@@ -1,5 +1,5 @@
-import { localWebStatusSchema } from '../../shared/local-web';
-import type { LocalWebStatus } from '../../shared/local-web';
+import { appInfoSchema, localWebStatusSchema } from '../../shared/local-web';
+import type { AppInfo, LocalWebStatus } from '../../shared/local-web';
 import { importPreviewSchema, workspaceSchema } from '../../shared/card-import';
 import type {
   ApproveCardRequest,
@@ -103,6 +103,15 @@ export async function sendDelivery(previewId: string) {
   return deliveryStatusSchema.parse(
     await post('/api/delivery/send', { previewId, reviewed: true }),
   );
+}
+
+export async function getAppInfo(): Promise<AppInfo> {
+  const response = await fetch('/api/info', {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('App information is unavailable.');
+  return appInfoSchema.parse(await response.json());
 }
 
 export async function getLocalWebStatus(): Promise<LocalWebStatus> {

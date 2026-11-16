@@ -6,6 +6,8 @@ import {
   firstCard,
   importCards,
   openDeliveredNote,
+  openImport,
+  openView,
   reviewArea,
 } from './steps';
 
@@ -197,4 +199,43 @@ test('unsaved note edits in In Anki block navigation and the deck', async ({
   await area.getByRole('button', { name: 'Discard edits' }).click();
   await expect(cards).toBeEnabled();
   await expect(page.getByLabel('Destination deck')).toBeEnabled();
+});
+
+test('Settings shows connection, defaults, data, shortcuts, and About', async ({
+  page,
+}) => {
+  await openView(page, 'Settings');
+  const categories = page.getByRole('navigation', {
+    name: 'Settings categories',
+  });
+  for (const name of [
+    'Anki connection',
+    'Speech',
+    'Cards & review',
+    'Data & storage',
+    'Keyboard shortcuts',
+    'About',
+  ])
+    await expect(categories.getByRole('link', { name })).toBeVisible();
+
+  const connection = page.getByRole('region', { name: 'Anki connection' });
+  await expect(
+    connection.getByText('http://127.0.0.1:8765/api/v1'),
+  ).toBeVisible();
+  await expect(
+    connection.getByRole('button', { name: 'Reconnect', exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page
+      .getByRole('region', { name: 'Data & storage' })
+      .getByText('Workspace folder'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'About' }).getByText(/^\d+\.\d+\.\d+/),
+  ).toBeVisible();
+
+  // The default format is used by the next import, which still shows it.
+  await page.getByLabel('Default import format').selectOption('csv');
+  const panel = await openImport(page);
+  await expect(panel.getByLabel('Input format')).toHaveValue('csv');
 });
