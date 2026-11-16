@@ -14,6 +14,8 @@ import { previewImport } from '../../src/server/card-import';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
 import { createApiHandler } from '../../src/server/http';
 import { planNoteAudio } from '../../src/shared/note-audio-plan';
+import { layoutV1, layoutV2 } from '../../src/server/anki-template';
+import { makeLegacyV1 } from '../helpers/legacy-note';
 
 const folders: string[] = [];
 afterEach(async () => {
@@ -229,7 +231,7 @@ it('preserves unselected existing audio during a content update with one new cli
     original.AudioFrontExample,
   );
   expect(state.patches.at(-1)).not.toHaveProperty('AudioFrontExample');
-  expect(state.model!.fields).toHaveLength(28);
+  expect(state.model!.fields).toHaveLength(layoutV2.fieldNames.length);
 });
 
 it('keeps verified existing audio when a content-only update selects no clips', async () => {
@@ -590,8 +592,9 @@ it('blocks external edits, layout/source changes and collection switches before 
   }
 });
 
-it('does not trust a stale or tampered legacy content snapshot', async () => {
-  const { service, state, noteId } = await setup();
+it('does not trust a stale or tampered legacy content copy', async () => {
+  const { service, state, noteId, directory, card } = await setup();
+  await makeLegacyV1(state, join(directory, 'delivery'), card);
   state.notes[0]!.fields.AvContent = Buffer.from(
     JSON.stringify({ ...englishCoachFieldsFixture, target: 'changed' }),
   ).toString('base64');
@@ -818,4 +821,33 @@ it('rejects HTTP requests without the token, strict schema or explicit listening
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+it('loads and updates a legacy v1 note in place, keeping its layout', async () => {
+  const { service, state, noteId, edited, directory, card } = await setup();
+  const legacy = await makeLegacyV1(state, join(directory, 'delivery'), card);
+  const callsBefore = state.calls.length;
+  // Content comes from the teaching fields, never from the AvContent copy.
+  const loaded = await service.load('2', noteId);
+  expect(loaded.fields).toEqual(card.fields);
+
+  const next = await edited();
+  const preview = await service.prepare({
+    loadId: loaded.loadId,
+    card: {
+      id: next.id,
+      revision: next.revision,
+      contentHash: next.contentHash,
+    },
+    mode: 'content',
+  });
+  expect((await service.send(preview.previewId)).state).toBe('complete');
+  expect(state.notes).toHaveLength(1);
+  expect(state.notes[0]).toBe(legacy);
+  expect(legacy.noteType.id).toBe('9');
+  expect(Object.keys(legacy.fields)).toEqual(layoutV1.fieldNames);
+  expect(legacy.fields.Meaning).toBe(next.fields.meaning);
+  expect(legacy.fields.AvRevision).toBe(String(next.revision));
+  // No migration: updating never creates or switches note types.
+  expect(state.calls.slice(callsBefore)).not.toContain('noteTypes.create');
 });

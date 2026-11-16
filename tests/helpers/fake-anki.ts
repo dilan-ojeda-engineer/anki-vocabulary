@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AnkiConnectClient } from '../../src/integrations/anki/client';
 
+const noteTypeRef = z.object({ id: z.string() });
 type FakeNote = {
   id: string;
   noteType: { id: string; name: string };
@@ -26,7 +27,12 @@ export function fakeAnki() {
     duplicates: false,
     unavailable: false,
     disconnectDuringMedia: false,
-    model: null as null | Record<string, unknown>,
+    /** Note types in creation order; ids start at 10. */
+    models: [] as Record<string, unknown>[],
+    /** The most recently created note type. */
+    get model(): Record<string, unknown> | null {
+      return this.models.at(-1) ?? null;
+    },
     notes: [] as FakeNote[],
     media: new Map<string, string>(),
     operations: new Map<string, unknown>(),
@@ -95,23 +101,30 @@ export function fakeAnki() {
         ];
         break;
       case 'noteTypes.list':
-        result = state.model ? [{ id: '10', name: state.model.name }] : [];
+        result = state.models.map((model) => ({
+          id: model.id,
+          name: model.name,
+        }));
         break;
-      case 'noteTypes.get':
-        result = state.model;
+      case 'noteTypes.get': {
+        const { id } = noteTypeRef.parse(params.noteType);
+        result = state.models.find((model) => model.id === id);
         break;
-      case 'noteTypes.create':
-        state.model = {
+      }
+      case 'noteTypes.create': {
+        const model: Record<string, unknown> = {
           ...params,
-          id: '10',
+          id: String(10 + state.models.length),
           templates: (params.templates as object[]).map((template) => ({
             ...template,
             deck: null,
           })),
         };
-        delete state.model.session;
-        result = state.model;
+        delete model.session;
+        state.models.push(model);
+        result = model;
         break;
+      }
       case 'notes.search': {
         const source = String(params.query).slice('AvSourceId:'.length);
         const found = state.notes.filter(
@@ -135,11 +148,14 @@ export function fakeAnki() {
         if (lost === 'before') throw new Error('response lost before commit');
         const id = String(100 + state.notes.length);
         const cardId = String(200 + state.notes.length);
+        const { id: modelId } = noteTypeRef.parse(params.noteType);
+        const model = state.models.find((item) => item.id === modelId);
+        if (!model) return failure('notFound');
         const note: FakeNote = {
           id,
-          noteType: { id: '10', name: String(state.model?.name) },
+          noteType: { id: modelId, name: String(model.name) },
           fields: z.record(z.string(), z.string()).parse(params.fields),
-          tags: [],
+          tags: z.array(z.string()).parse(params.tags ?? []),
           cardIds: [cardId],
           modifiedAt: '2026-11-03T00:00:00Z',
         };

@@ -4,7 +4,7 @@
 
 **Scope:** Review of AV-034 storage fields against the agreed English Coach content structure.
 
-**Status:** Current implementation documented; the owner deferred the smaller-layout and migration work into future tasks AV-037 and AV-038. No schema change or migration is implemented by this review.
+**Status:** This review describes layout v1 (AV-034). AV-037 adds the smaller [layout v2](#layout-v2-av-037) for new notes on November 16, 2026. Migrating existing notes is AV-038 and is not implemented.
 
 ## Learning content and Anki fields
 
@@ -59,5 +59,21 @@ This recommendation is not permission to change the existing note type in place.
 3. For loading/editing, read actual teaching fields and audio references, validate them, and compare against the last delivered payload. Detect unsupported layouts, external edits, and identity conflicts. Do not treat the duplicated AvContent snapshot or stored revision/hash as current content or approval.
 4. Keep legacy and revised source searches/reconciliation compatible so model changes cannot create duplicates or bypass ambiguous-send protection. Update receipt/payload validation for each supported layout rather than simply relaxing all checks.
 5. Verify creation, repeated delivery, restart, lost-response reconciliation, manual Anki edits, and migration of a studied disposable note. Record note/card identity and scheduling before/after. Compare card rendering and audio placement to CARD_SPEC.md.
+
+## Layout v2 (AV-037)
+
+New notes use layout v2, on its own app-owned note type `AV_EnglishCoach_v2_<workspace>`. Layout v1 notes stay on `AV_EnglishCoach_v1_<workspace>`; the app never changes a note's layout as a side effect. Both layouts are defined in [anki-template.ts](../src/server/anki-template.ts).
+
+| Layout | Fields, in order | Internal fields visible in Anki's editor |
+|---|---|---|
+| v1 (AV-034) | `AvSourceId`, `AvRevision`, `AvContentHash`, `AvProfileVersion`, `AvContent`, teaching fields, audio fields | All five, before the teaching fields |
+| v2 (AV-037) | `AvSourceId`, teaching fields, audio fields, `AvProfileVersion` | `AvSourceId` first and `AvProfileVersion` last |
+
+- **Same learning card.** Teaching fields, audio fields, templates, CSS, and the `Target` sort field are identical, so both layouts render the same card with the same audio placement.
+- **Removed from Anki.** `AvRevision` and `AvContentHash` are kept only in the app's delivery receipts. `AvContent` is gone. The In Anki update flow (AV-035) now reads content back from the teaching fields for both layouts. It accepts the result only if the content hash matches the receipt, `AvProfileVersion` matches, and re-encoding gives exactly the note's teaching fields. The `AvContent` copy in v1 notes is no longer read.
+- **Field order decision.** `AvSourceId` stays first. Anki's own duplicate check compares the first field within one note type, and a unique source ID there keeps that check behaving as before. Moving it would need separate verification in Anki. `AvProfileVersion` moves to the end, so the teaching fields come right after the ID in the editor.
+- **Compatibility.** Anki's duplicate check cannot see across note types, so the app's own guard does that: delivery searches `AvSourceId` on every note type and blocks a second note with the same identity. An existing note is compared against the payload of its own layout, so repeat delivery and lost-response reconciliation work for v1 and v2 notes alike. A note must still be on the note type its receipt names; a note moved to another note type is blocked as an unresolved identity change. Saved receipts must point at an owned note type that still exists and still matches its layout. In Anki updates patch a note within its own layout.
+- **Send preview.** The preview names the v2 note type, which is the one new notes go to. Existing notes found during delivery stay on their own note type.
+- **Tags.** New notes are tagged `anki-vocabulary` and `english-coach-v2` (v1 notes have `english-coach-v1`).
 
 This review makes no Anki mutations and changes no application schema or existing notes. Implementation and migration are queued as [AV-037 and AV-038](BACKLOG.md#deferred-local-web-follow-ups), respectively. They remain deferred until explicitly selected; AV-035 has not been started by this documentation review.

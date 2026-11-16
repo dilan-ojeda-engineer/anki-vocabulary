@@ -30,10 +30,12 @@ import type {
 import { deliveryItemSchema } from '../shared/delivery';
 import {
   ankiFields,
-  ankiFieldNames,
   ankiTemplate,
   ankiCss,
+  currentLayout,
+  noteLayouts,
 } from './anki-template';
+import type { NoteLayout } from './anki-template';
 
 const sha = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex');
@@ -58,11 +60,14 @@ export { recordSchema as deliveryRecordSchema };
 const publicItem = (entry: RecordEntry): DeliveryItem =>
   deliveryItemSchema.strip().parse(entry);
 type Collection = z.infer<typeof collectionSchema>;
+/** An app-owned note type found in the collection and verified against its layout. */
+type OwnedModel = { id: string; layout: NoteLayout };
 export interface OwnedNoteContext {
   collection: Collection;
   deckId: string;
   deckName: string;
-  modelId: string;
+  /** The layout of an owned note type, or null for any other note type. */
+  layoutOf(modelId: string | null): NoteLayout | null;
   receipts: readonly DeliveryRecord[];
   revalidate(): Promise<void>;
   findSource(sourceId: string): Promise<z.infer<typeof noteSchema> | null>;
@@ -170,20 +175,22 @@ export class DeliveryService {
         collectionSchema,
       );
       const deck = await this.destination(collection, deckId);
-      const model = await this.model(manifest, collection, false);
-      if (!model)
+      const models = await this.ownedModels(manifest, collection);
+      if (!models.length)
         throw new DeliveryError(
           'No supported app-owned note type exists in this collection.',
         );
+      const layoutOf = (id: string | null) =>
+        models.find((model) => model.id === id)?.layout ?? null;
       return operation({
         collection,
         deckId: deck.id,
         deckName: deck.name,
-        modelId: model.id,
+        layoutOf,
         receipts: manifest.entries,
         revalidate: async () => {
           await this.destination(collection, deck.id, deck.name);
-          await this.model(manifest, collection, false);
+          await this.ownedModels(manifest, collection);
         },
         findSource: (id) => this.findSource(id, collection),
         filename: (record) => this.filename(manifest, record),
@@ -194,7 +201,7 @@ export class DeliveryService {
           if (
             checked.profile !== collection.profile ||
             checked.deckId !== deck.id ||
-            checked.modelId !== model.id
+            !layoutOf(checked.modelId)
           )
             throw new DeliveryError(
               'Update receipt belongs to a different destination.',
@@ -232,7 +239,7 @@ export class DeliveryService {
         collectionSchema,
       );
       const deck = await this.destination(collection, request.deckId);
-      const model = await this.model(manifest, collection, false);
+      const models = await this.ownedModels(manifest, collection);
       const items: DeliveryItem[] = [];
       const payloads: Record<string, string> = {};
       const savedCards = new Map(
@@ -251,7 +258,7 @@ export class DeliveryService {
                 collection,
                 request.deckId,
                 deck.name,
-                model?.id ?? null,
+                models,
               );
               payloads[card.id] = inspection.payloadHash;
               if (inspection.intent === 'create') {
@@ -324,7 +331,7 @@ export class DeliveryService {
         profile: collection.profile,
         deckId: deck.id,
         deckName: deck.name,
-        noteType: this.modelName(manifest),
+        noteType: this.modelName(manifest, currentLayout),
         items,
       };
     });
@@ -369,14 +376,17 @@ export class DeliveryService {
                 preview.request.deckId,
                 preview.deckName,
               );
-              let model = await this.model(manifest, preview.collection, false);
+              const models = await this.ownedModels(
+                manifest,
+                preview.collection,
+              );
               let entry = await this.inspect(
                 manifest,
                 card,
                 preview.collection,
                 preview.request.deckId,
                 preview.deckName,
-                model?.id ?? null,
+                models,
               );
               if (entry.payloadHash !== preview.payloads[card.id])
                 throw new DeliveryError(
@@ -387,9 +397,13 @@ export class DeliveryService {
                 await this.save(manifest);
                 return publicItem(entry);
               }
-              model = await this.model(manifest, preview.collection, true);
-              if (!model)
-                throw new DeliveryError('Owned note type unavailable.');
+              let model = models.find(
+                (owned) => owned.layout === currentLayout,
+              );
+              if (!model) {
+                model = await this.createModel(manifest, preview.collection);
+                models.push(model);
+              }
               entry = { ...entry, modelId: model.id };
               this.setEntry(manifest, entry);
               await this.save(manifest);
@@ -416,7 +430,7 @@ export class DeliveryService {
                   preview.collection,
                   preview.request.deckId,
                   preview.deckName,
-                  model.id,
+                  models,
                 );
                 this.setEntry(manifest, entry);
                 await this.save(manifest);
@@ -427,7 +441,7 @@ export class DeliveryService {
                 preview.request.deckId,
                 preview.deckName,
               );
-              await this.model(manifest, preview.collection, false);
+              await this.ownedModels(manifest, preview.collection);
               entry.state = 'creating';
               entry.reason = 'Creation requested; reconcile before any retry.';
               this.setEntry(manifest, entry);
@@ -439,7 +453,7 @@ export class DeliveryService {
                     noteType: { id: model.id },
                     deck: { id: preview.request.deckId },
                     fields: entry.fields,
-                    tags: ['anki-vocabulary', 'english-coach-v1'],
+                    tags: ['anki-vocabulary', model.layout.tag],
                     session: preview.collection.session,
                   },
                   noteCreatedSchema,
@@ -454,7 +468,7 @@ export class DeliveryService {
                   preview.collection,
                   preview.request.deckId,
                   preview.deckName,
-                  model.id,
+                  models,
                 );
                 if (
                   verified.state !== 'complete' ||
@@ -542,7 +556,7 @@ export class DeliveryService {
     collection: Collection,
     deckId: string,
     deckName: string,
-    modelId: string | null,
+    models: readonly OwnedModel[],
   ): Promise<RecordEntry> {
     const prior = manifest.entries.find((entry) => entry.id === card.id);
     if (
@@ -555,15 +569,21 @@ export class DeliveryService {
         'Source identity is paired to another profile or destination; no cross-collection reuse is allowed.',
       );
     const clips = await this.audio.deliveryAudio(card);
-    const fields = ankiFields(
-      card,
-      Object.fromEntries(
-        clips.map((clip) => [
-          clip.placementId,
-          this.filename(manifest, clip.record),
-        ]),
-      ),
+    const audio = Object.fromEntries(
+      clips.map((clip) => [
+        clip.placementId,
+        this.filename(manifest, clip.record),
+      ]),
     );
+    const note = await this.findSource(card.id, collection);
+    // An existing note keeps its own layout (none if its note type is not
+    // owned); a new note uses the current layout.
+    const owned = models.find((model) =>
+      note ? model.id === note.noteType.id : model.layout === currentLayout,
+    );
+    const layout = note ? owned?.layout : currentLayout;
+    const modelId = owned?.id ?? null;
+    const fields = layout ? ankiFields(card, audio, layout) : {};
     const payloadHash = sha(JSON.stringify(fields));
     const totalPlacements = 2 + (card.fields.examples as string[]).length;
     const base: RecordEntry = {
@@ -583,7 +603,6 @@ export class DeliveryService {
       noteId: null,
       audioCount: clips.length,
     };
-    const note = await this.findSource(card.id, collection);
     if (!note) {
       if (
         prior?.noteId ||
@@ -597,17 +616,18 @@ export class DeliveryService {
       return base;
     }
     if (
-      !modelId ||
-      note.noteType.id !== modelId ||
+      !layout ||
       note.fields.AvSourceId !== card.id ||
       note.cardIds.length !== 1 ||
-      (prior?.noteId && prior.noteId !== note.id)
+      (prior?.noteId && prior.noteId !== note.id) ||
+      // A note that moved to another note type is an unresolved identity change.
+      (prior?.modelId && prior.modelId !== note.noteType.id)
     )
       throw new DeliveryError(
         'Source identity or owned note type is incompatible.',
       );
     if (
-      Object.keys(note.fields).length !== ankiFieldNames.length ||
+      Object.keys(note.fields).length !== layout.fieldNames.length ||
       Object.entries(fields).some(([key, value]) => note.fields[key] !== value)
     )
       throw new DeliveryError(
@@ -659,8 +679,8 @@ export class DeliveryService {
   ) {
     return `av_${sha(`${manifest.namespace}:${record.key}:${record.checksum}`)}.${record.format}`;
   }
-  private modelName(manifest: Manifest) {
-    return `AV_EnglishCoach_v1_${manifest.namespace.replaceAll('-', '')}`;
+  private modelName(manifest: Manifest, layout: NoteLayout) {
+    return `${layout.modelPrefix}${manifest.namespace.replaceAll('-', '')}`;
   }
 
   private async destination(
@@ -694,71 +714,104 @@ export class DeliveryService {
     return deck;
   }
 
-  private async model(
+  /**
+   * The app-owned note types of every layout present in the collection, each
+   * verified exactly. Saved receipts must point at one of them.
+   */
+  private async ownedModels(
     manifest: Manifest,
     collection: Collection,
-    create: boolean,
-  ) {
-    const name = this.modelName(manifest);
-    const models = await this.anki.call(
+  ): Promise<OwnedModel[]> {
+    const listed = await this.anki.call(
       'noteTypes.list',
       { session: collection.session },
       z.array(entitySummarySchema),
     );
-    const found = models.filter((model) => model.name === name);
-    if (found.length > 1)
-      throw new DeliveryError('Owned note type identity is ambiguous.');
-    let model;
-    if (found[0])
-      model = await this.anki.call(
-        'noteTypes.get',
-        { noteType: { id: found[0].id }, session: collection.session },
-        ownedModelSchema,
-      );
-    else {
-      if (
-        manifest.entries.some(
-          (entry) =>
-            entry.profile === collection.profile &&
-            (entry.noteId ||
-              entry.state === 'creating' ||
-              entry.state === 'ambiguous'),
-        )
-      )
-        throw new DeliveryError(
-          'Previously used owned note type is missing; collection identity is unresolved.',
+    const present = noteLayouts.flatMap((layout) => {
+      const name = this.modelName(manifest, layout);
+      const found = listed.filter((model) => model.name === name);
+      if (found.length > 1)
+        throw new DeliveryError('Owned note type identity is ambiguous.');
+      return found[0] ? [{ id: found[0].id, name, layout }] : [];
+    });
+    const models: OwnedModel[] = await Promise.all(
+      present.map(async ({ id, name, layout }) => {
+        const model = await this.anki.call(
+          'noteTypes.get',
+          { noteType: { id }, session: collection.session },
+          ownedModelSchema,
         );
-      if (!create) return null;
-      const actual = await this.anki.call(
-        'collection.get',
-        {},
-        collectionSchema,
-      );
-      if (
-        actual.session !== collection.session ||
-        actual.profile !== collection.profile
+        this.verifyModel(model, name, layout);
+        return { id: model.id, layout };
+      }),
+    );
+    const used = manifest.entries.filter(
+      (entry) => entry.profile === collection.profile,
+    );
+    if (
+      !models.length &&
+      used.some(
+        (entry) =>
+          entry.noteId ||
+          entry.state === 'creating' ||
+          entry.state === 'ambiguous',
       )
-        throw new DeliveryError('Collection session changed.');
-      model = await this.anki.call(
-        'noteTypes.create',
-        {
-          name,
-          kind: 'normal',
-          fields: ankiFieldNames.map((name) => ({ name })),
-          templates: [ankiTemplate],
-          sortField: 'Target',
-          css: ankiCss,
-          session: collection.session,
-        },
-        ownedModelSchema,
-        true,
+    )
+      throw new DeliveryError(
+        'Previously used owned note type is missing; collection identity is unresolved.',
       );
-    }
+    if (
+      used.some(
+        (entry) =>
+          entry.modelId && !models.some((model) => model.id === entry.modelId),
+      )
+    )
+      throw new DeliveryError(
+        'Owned note type ID does not match saved delivery identity.',
+      );
+    return models;
+  }
+
+  private async createModel(
+    manifest: Manifest,
+    collection: Collection,
+    layout = currentLayout,
+  ): Promise<OwnedModel> {
+    const actual = await this.anki.call('collection.get', {}, collectionSchema);
+    if (
+      actual.session !== collection.session ||
+      actual.profile !== collection.profile
+    )
+      throw new DeliveryError('Collection session changed.');
+    const name = this.modelName(manifest, layout);
+    const model = await this.anki.call(
+      'noteTypes.create',
+      {
+        name,
+        kind: 'normal',
+        fields: layout.fieldNames.map((field) => ({ name: field })),
+        templates: [ankiTemplate],
+        sortField: 'Target',
+        css: ankiCss,
+        session: collection.session,
+      },
+      ownedModelSchema,
+      true,
+    );
+    this.verifyModel(model, name, layout);
+    return { id: model.id, layout };
+  }
+
+  private verifyModel(
+    model: z.infer<typeof ownedModelSchema>,
+    name: string,
+    layout: NoteLayout,
+  ) {
     if (
       model.name !== name ||
       model.kind !== 'normal' ||
       model.fields.map((field) => field.name).join('|') !==
-        ankiFieldNames.join('|') ||
+        layout.fieldNames.join('|') ||
       model.templates.length !== 1 ||
       model.templates[0]?.name !== ankiTemplate.name ||
       model.templates[0]?.questionHtml !== ankiTemplate.questionHtml ||
@@ -769,14 +822,6 @@ export class DeliveryService {
       throw new DeliveryError(
         'Owned note type layout has changed; delivery is blocked.',
       );
-    const ids = manifest.entries
-      .filter((entry) => entry.profile === collection.profile && entry.modelId)
-      .map((entry) => entry.modelId);
-    if (ids.some((id) => id !== model.id))
-      throw new DeliveryError(
-        'Owned note type ID does not match saved delivery identity.',
-      );
-    return model;
   }
 
   private async findSource(id: string, collection: Collection) {

@@ -11,10 +11,13 @@ import { WorkspaceStore } from '../../src/server/workspace';
 import { previewImport } from '../../src/server/card-import';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
 import {
-  ankiFieldNames,
   ankiTemplate,
   ankiFields,
+  coachFieldsFromNote,
+  layoutV1,
+  layoutV2,
 } from '../../src/server/anki-template';
+import { makeLegacyV1 } from '../helpers/legacy-note';
 import { createApiHandler } from '../../src/server/http';
 
 const folders: string[] = [];
@@ -123,7 +126,16 @@ it('previews without Anki mutation, creates dedicated fields/media, and repeats 
     100,
   );
   expect(state.notes[0]?.fields.AudioExample1).toBe('');
-  expect(Object.keys(state.notes[0]!.fields)).toEqual(ankiFieldNames);
+  // Layout v2: only the source identity and profile version stay in Anki.
+  expect(Object.keys(state.notes[0]!.fields)).toEqual(layoutV2.fieldNames);
+  expect(state.notes[0]?.fields.AvProfileVersion).toBe(
+    cards[0]?.profileVersion,
+  );
+  for (const removed of ['AvRevision', 'AvContentHash', 'AvContent'])
+    expect(state.notes[0]?.fields).not.toHaveProperty(removed);
+  expect(state.notes[0]?.tags).toEqual(['anki-vocabulary', 'english-coach-v2']);
+  expect(state.notes[0]?.noteType.name).toMatch(/^AV_EnglishCoach_v2_/);
+  expect(preview.noteType).toBe(state.notes[0]?.noteType.name);
   expect(ankiTemplate.answerHtml).not.toContain('FrontSide');
   const creates = state.calls.filter(
     (method) => method === 'notes.create',
@@ -329,12 +341,13 @@ it('omits unapproved/incomplete cards and protects exact source text from HTML a
       },
     },
     {},
+    layoutV2,
   );
   expect(fields.Target).not.toContain('<script>');
   expect(fields.Target).not.toContain('[sound:');
-  expect(
-    JSON.parse(Buffer.from(fields.AvContent!, 'base64').toString()).target,
-  ).toBe('<script>alert(1)</script> [sound:other.mp3]');
+  expect(coachFieldsFromNote(fields).target).toBe(
+    '<script>alert(1)</script> [sound:other.mp3]',
+  );
   await workspace.selectAudio(card.id, {
     expectedRevision: 1,
     expectedContentHash: card.contentHash,
@@ -408,7 +421,7 @@ it('blocks changed delivered content instead of updating or recreating a studied
   expect(state.notes).toHaveLength(1);
   expect(state.notes[0]?.id).toBe(noteId);
   expect(state.notes[0]?.cardIds[0]).toBe(cardId);
-  expect(state.notes[0]?.fields.AvRevision).toBe('1');
+  expect(state.notes[0]?.fields.Meaning).toBe(String(cards[0]!.fields.meaning));
   expect(state.calls).not.toContain('notes.update');
 });
 
@@ -472,4 +485,145 @@ it('enforces origin/session, exact body schemas, explicit deck and listening con
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+it('keeps recognising legacy v1 notes while new notes use layout v2', async () => {
+  const { service, state, cards, directory, request } = await setup(2);
+  const first = { ...request, cards: [request.cards[0]!] };
+  await service.send((await service.prepare(first)).previewId);
+  const legacy = await makeLegacyV1(
+    state,
+    join(directory, 'delivery'),
+    cards[0]!,
+  );
+
+  const preview = await service.prepare(request);
+  expect(preview.items.map((item) => item.intent)).toEqual([
+    'unchanged',
+    'create',
+  ]);
+  await service.send(preview.previewId);
+  expect(state.notes).toHaveLength(2);
+  // The legacy note is untouched and keeps its own note type and fields.
+  expect(state.notes[0]).toBe(legacy);
+  expect(Object.keys(legacy.fields)).toEqual(layoutV1.fieldNames);
+  expect(legacy.noteType.id).toBe('9');
+  // The new card gets a new v2 note type next to the v1 one.
+  expect(state.models.map((model) => model.name)).toEqual([
+    legacy.noteType.name,
+    legacy.noteType.name.replace('_v1_', '_v2_'),
+  ]);
+  expect(Object.keys(state.notes[1]!.fields)).toEqual(layoutV2.fieldNames);
+  expect(
+    (await service.prepare(request)).items.map((item) => item.intent),
+  ).toEqual(['unchanged', 'unchanged']);
+  expect(
+    state.calls.filter((method) => method === 'notes.create'),
+  ).toHaveLength(2);
+
+  // A note with this identity on a note type the app does not own is never reused.
+  legacy.noteType = { id: '99', name: 'Someone else' };
+  expect((await service.prepare(first)).items[0]?.intent).toBe('omit');
+});
+
+it('reads teaching content back from every layout exactly', () => {
+  const card = {
+    id: '00000000-0000-4000-8000-000000000001',
+    profileVersion: 'av005-5',
+    revision: 3,
+    contentHash: 'a'.repeat(64),
+    fields: {
+      ...englishCoachFieldsFixture,
+      meaning: 'Two lines:\nfirst & <second> [x] "quoted" \'it\'',
+      irregularForms: null,
+      chunks: ['a &amp; b', '<br> literal', 'two\nlines'],
+      alternatives: ['one\nline break', '• starts with a bullet'],
+      examples: [...englishCoachFieldsFixture.examples, 'A fifth one.'],
+    },
+  } as unknown as Parameters<typeof ankiFields>[0];
+  for (const layout of [layoutV1, layoutV2])
+    expect(coachFieldsFromNote(ankiFields(card, {}, layout))).toEqual(
+      card.fields,
+    );
+});
+
+// Recorded from the AV-034 implementation before layouts existed: legacy notes
+// must keep exactly this payload, or repeat delivery would treat them as edited.
+const legacyV1Payload = {
+  AvSourceId: '00000000-0000-4000-8000-000000000001',
+  AvRevision: '3',
+  AvContentHash:
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  AvProfileVersion: 'av005-5',
+  AvContent:
+    'eyJ0YXJnZXQiOiJhd2t3YXJkIiwiZnJvbnRFeGFtcGxlIjoiSSBmZWx0IGF3a3dhcmQgYXNraW5nIGZvciBoZWxwLiIsIm1lYW5pbmciOiJGZWVsaW5nIHVuY29tZm9ydGFibGUgaW4gYSBzb2NpYWwgc2l0dWF0aW9uLiIsImNhdGVnb3J5IjoiQWRqZWN0aXZlIiwiaXJyZWd1bGFyRm9ybXMiOm51bGwsIm5hdGl2ZVByb251bmNpYXRpb24iOiIvy4jJlGt3yZpkLyDigJQgU3RyZXNzIHRoZSBmaXJzdCBzeWxsYWJsZS4iLCJzcGFuaXNoUHJvbnVuY2lhdGlvbiI6IkVzY3VjaGEgbGEgcHJpbWVyYSB2b2NhbCB5IGV2aXRhIGHDsWFkaXIgdW5hIHZvY2FsIGFsIGZpbmFsLiIsImV4YW1wbGVzIjpbIlRoZXJlIHdhcyBhbiBhd2t3YXJkIHBhdXNlLiIsIkkgZmVsdCBhd2t3YXJkIGF0IGZpcnN0LiIsIlRoYXQgd2FzIGFuIGF3a3dhcmQgcXVlc3Rpb24uIiwiVGhlIHRpbWluZyBmZWx0IGF3a3dhcmQuIl0sImNodW5rcyI6WyJmZWVsIGF3a3dhcmQiLCJhbiBhd2t3YXJkIHNpbGVuY2UiLCJhbiBhd2t3YXJkIG1vbWVudCJdLCJ1c2FnZU5vdGUiOiJVc2UgYXdrd2FyZCBmb3IgYW4gdW5jb21mb3J0YWJsZSBzaXR1YXRpb247IGVtYmFycmFzc2VkIGRlc2NyaWJlcyBob3cgYSBwZXJzb24gbWF5IGZlZWwuIiwiYWx0ZXJuYXRpdmVzIjpbInVuY29tZm9ydGFibGUiLCJ1bmVhc3kiXSwic3BhbmlzaFRyYW5zbGF0aW9uIjoiSW5jw7Ntb2RvIGVuIGVzdGEgc2l0dWFjacOzbiBzb2NpYWwuIn0=',
+  Target: 'awkward',
+  FrontExample: 'I felt awkward asking for help.',
+  Meaning: 'Feeling uncomfortable in a social situation.',
+  Category: 'Adjective',
+  IrregularForms: '',
+  NativePronunciation: '/ˈɔkwɚd/ — Stress the first syllable.',
+  SpanishPronunciation:
+    'Escucha la primera vocal y evita añadir una vocal al final.',
+  Example1: 'There was an awkward pause.',
+  Example2: 'I felt awkward at first.',
+  Example3: 'That was an awkward question.',
+  Example4: 'The timing felt awkward.',
+  Example5: '',
+  Chunks: '• feel awkward<br>• an awkward silence<br>• an awkward moment',
+  UsageNote:
+    'Use awkward for an uncomfortable situation; embarrassed describes how a person may feel.',
+  Alternatives: '• uncomfortable<br>• uneasy',
+  SpanishTranslation: 'Incómodo en esta situación social.',
+  AudioTarget: '[sound:av_x.wav]',
+  AudioFrontExample: '',
+  AudioExample1: '',
+  AudioExample2: '',
+  AudioExample3: '',
+  AudioExample4: '',
+  AudioExample5: '',
+};
+
+it('writes legacy v1 fields exactly as before layout v2 existed', () => {
+  const card = {
+    id: '00000000-0000-4000-8000-000000000001',
+    profileVersion: 'av005-5',
+    revision: 3,
+    contentHash: 'a'.repeat(64),
+    fields: {
+      ...englishCoachFieldsFixture,
+      examples: [
+        ...englishCoachFieldsFixture.examples,
+        'The timing felt awkward.',
+      ],
+    },
+  } as unknown as Parameters<typeof ankiFields>[0];
+  const fields = ankiFields(card, { target: 'av_x.wav' }, layoutV1);
+  expect(Object.keys(fields)).toEqual(Object.keys(legacyV1Payload));
+  expect(fields).toEqual(legacyV1Payload);
+});
+
+it('blocks a delivered note that moved to another owned note type', async () => {
+  const { service, state, request, cards } = await setup();
+  await service.send((await service.prepare(request)).previewId);
+  // The receipt points at the v2 note type, but the note now sits on a v1 one.
+  const note = state.notes[0]!;
+  const moved = {
+    ...state.models[0]!,
+    id: '9',
+    name: String(state.models[0]!.name).replace(
+      layoutV2.modelPrefix,
+      layoutV1.modelPrefix,
+    ),
+    fields: layoutV1.fieldNames.map((name) => ({ name })),
+  };
+  state.models.unshift(moved);
+  const audio = Object.fromEntries(
+    Object.entries(note.fields).filter(([name]) => name.startsWith('Audio')),
+  );
+  note.fields = { ...ankiFields(cards[0]!, {}, layoutV1), ...audio };
+  note.noteType = { id: moved.id, name: moved.name };
+  const preview = await service.prepare(request);
+  expect(preview.items[0]?.intent).toBe('omit');
+  expect(preview.items[0]?.reason).toContain('incompatible');
 });

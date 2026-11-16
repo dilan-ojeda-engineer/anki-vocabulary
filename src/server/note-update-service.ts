@@ -13,11 +13,13 @@ import {
 } from '../integrations/anki/schemas';
 import {
   ankiFields,
-  ankiFieldNames,
+  coachFieldsFromNote,
+  teachingFields,
   sourceFields,
   audioFieldName,
 } from './anki-template';
 import { DeliveryService, deliveryRecordSchema } from './delivery-service';
+import type { NoteLayout } from './anki-template';
 import type { DeliveryRecord, OwnedNoteContext } from './delivery-service';
 import { AudioService } from './audio-service';
 import { WorkspaceStore, contentHash } from './workspace';
@@ -158,7 +160,7 @@ export class NoteUpdateService {
       !entry ||
       entry.profile !== ctx.collection.profile ||
       entry.deckId !== ctx.deckId ||
-      entry.modelId !== ctx.modelId ||
+      !ctx.layoutOf(entry.modelId) ||
       entry.state !== 'complete'
     )
       throw new NoteUpdateError(
@@ -172,14 +174,16 @@ export class NoteUpdateService {
   ): Promise<Snapshot> {
     await ctx.revalidate();
     const note = await ctx.findSource(receipt.id);
+    const layout = note && ctx.layoutOf(note.noteType.id);
     if (
       !note ||
+      !layout ||
       note.id !== receipt.noteId ||
-      note.noteType.id !== ctx.modelId ||
+      note.noteType.id !== receipt.modelId ||
       note.fields.AvSourceId !== receipt.id ||
       note.cardIds.length !== 1 ||
-      Object.keys(note.fields).length !== ankiFieldNames.length ||
-      ankiFieldNames.some((field) => !Object.hasOwn(note.fields, field))
+      Object.keys(note.fields).length !== layout.fieldNames.length ||
+      layout.fieldNames.some((field) => !Object.hasOwn(note.fields, field))
     )
       throw new NoteUpdateError(
         'Note identity or supported layout changed. No update was made.',
@@ -204,22 +208,19 @@ export class NoteUpdateService {
     return { note, cards };
   }
   private decoded(snapshot: Snapshot, receipt: DeliveryRecord, local: Card) {
-    // The legacy snapshot is only a candidate: validate every rendered teaching field against the actual note.
+    // Read from the note's teaching fields (every layout has the same ones). The
+    // result is only a candidate: it must match the receipt and re-encode exactly.
     let fields: Record<string, unknown>;
     try {
       fields = coachFieldSchema.parse(
-        JSON.parse(
-          Buffer.from(snapshot.note.fields.AvContent!, 'base64').toString(
-            'utf8',
-          ),
-        ),
+        coachFieldsFromNote(snapshot.note.fields),
       );
     } catch {
       throw new NoteUpdateError(
-        'The legacy content snapshot cannot be validated against this note.',
+        'The note content cannot be validated against its delivery receipt.',
       );
     }
-    const encoded = ankiFields({ ...local, fields }, {});
+    const encoded = teachingFields(fields);
     if (
       contentHash(fields) !== receipt.contentHash ||
       snapshot.note.fields.AvProfileVersion !== local.profileVersion ||
@@ -236,8 +237,10 @@ export class NoteUpdateService {
     before: Snapshot,
     oldFields: Record<string, unknown>,
     filenames: Record<string, string>,
+    layout: NoteLayout,
   ) {
-    const after = ankiFields(card, filenames);
+    // The note keeps its layout; moving to a newer one is a separate migration.
+    const after = ankiFields(card, filenames, layout);
     const oldItems = extractAudioItems(oldFields);
     for (const item of extractAudioItems(card.fields)) {
       const field = audioFieldName(item.placementId);
@@ -329,7 +332,7 @@ export class NoteUpdateService {
           (entry) =>
             entry.profile === ctx.collection.profile &&
             entry.deckId === deckId &&
-            entry.modelId === ctx.modelId &&
+            !!ctx.layoutOf(entry.modelId) &&
             entry.state === 'complete' &&
             entry.noteId,
         )
@@ -459,7 +462,13 @@ export class NoteUpdateService {
           const oldFields = this.decoded(before, receipt, card);
           const after =
             input.mode === 'content'
-              ? this.contentFields(card, before, oldFields, filenames)
+              ? this.contentFields(
+                  card,
+                  before,
+                  oldFields,
+                  filenames,
+                  ctx.layoutOf(before.note.noteType.id)!,
+                )
               : {
                   ...before.note.fields,
                   [audioFieldName(input.placementId!)]:
@@ -537,7 +546,7 @@ export class NoteUpdateService {
             reason: 'Approved update prepared; no note write yet.',
             deckId: ctx.deckId,
             profile: ctx.collection.profile,
-            modelId: ctx.modelId,
+            modelId: before.note.noteType.id,
             before,
             after,
             receipt: nextReceipt,
@@ -570,7 +579,7 @@ export class NoteUpdateService {
             mode: input.mode,
             changes,
             audio,
-            changedFields: ankiFieldNames.filter(
+            changedFields: Object.keys(after).filter(
               (key) => before.note.fields[key] !== after[key],
             ).length,
           };
@@ -601,7 +610,7 @@ export class NoteUpdateService {
           if (
             ctx.collection.profile !== entry.profile ||
             ctx.collection.session !== preview.session ||
-            ctx.modelId !== entry.modelId ||
+            !ctx.layoutOf(entry.modelId) ||
             digest(await this.snapshot(ctx, receipt)) !== digest(entry.before)
           )
             throw new NoteUpdateError(
@@ -625,6 +634,7 @@ export class NoteUpdateService {
                       ctx.filename(item.record),
                     ]),
                   ),
+                  ctx.layoutOf(entry.before.note.noteType.id)!,
                 )
               : {
                   ...entry.before.note.fields,
@@ -737,7 +747,7 @@ export class NoteUpdateService {
   ): Promise<NoteUpdateResult> {
     if (
       ctx.collection.profile !== entry.profile ||
-      ctx.modelId !== entry.modelId
+      !ctx.layoutOf(entry.modelId)
     )
       throw new NoteUpdateError(
         'The saved update belongs to a different collection.',
