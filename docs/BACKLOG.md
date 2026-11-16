@@ -179,6 +179,7 @@ Implementation evidence on November 15, 2026:
 - Browser test steps open the panel first; the shell, workflow, and keyboard tests are adjusted.
 - Checks: `npm test` passed (194 unit tests), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run; the browser tests (`npm run test:e2e:web`), including the AV-040 import scenarios, were not run for this change.
 - A reviewer checked the test updates by reading them. The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
+- Browser tests run afterwards on November 15, 2026 at the owner's request: `npm run test:e2e:web` passed 34 of 34 on `main` with AV-040 through AV-047, after one test fix. The rail keyboard test assumed an exact number of Shift+Tab presses, but the scrolling content area is now also a keyboard stop.
 
 ### Proposed AV-046 — In Anki view
 
@@ -193,6 +194,7 @@ Implementation evidence on November 15, 2026:
 - `ExistingNotesPanel.tsx` shows the list beside the open note's update flow. The flow itself is unchanged: identity, scheduling, studied-note protection, conflict detection, old media, and saved update results. The list still loads with the read-only "Load supported notes from deck" button.
 - Checks: `npm test` passed (194 unit tests), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run. The browser tests, including the AV-040 update and conflict scenarios and a new search-and-receipts test, were not run.
 - A reviewer checked the change and the test updates by reading them. A sandbox screenshot showed the In Anki view (without delivered notes, so the list was not shown). The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
+- Browser tests run afterwards on November 15, 2026 at the owner's request: `npm run test:e2e:web` passed 34 of 34 on `main` with AV-040 through AV-047, after one test fix. The rail keyboard test assumed an exact number of Shift+Tab presses, but the scrolling content area is now also a keyboard stop.
 
 ### Proposed AV-047 — Settings section
 
@@ -213,6 +215,7 @@ Implementation evidence on November 15, 2026:
 - Data & storage shows the workspace folder and saved, approved, and sent card counts, read-only. Keyboard shortcuts lists the card keys. About shows the version and notices (not affiliated with Anki or ElevenLabs; the user's ElevenLabs plan terms apply to generated audio).
 - Checks: `npm test` passed (197 unit tests, including the info route and preferences fallbacks), and typecheck and lint passed. At the owner's request before the redesign presentation, only unit tests were run; the browser tests, including a new Settings test and the renamed Reconnect step, were not run.
 - The note type is shown as a fixed fact (English Coach, the only profile) rather than a stored default; the owner can still ask for a stored setting. The owner asked for the merge on November 15, 2026 without the browser tests being run; no independent human peer review is recorded, and acceptance remains open.
+- Browser tests run afterwards on November 15, 2026 at the owner's request: `npm run test:e2e:web` passed 34 of 34 on `main` with AV-040 through AV-047, after one test fix. The rail keyboard test assumed an exact number of Shift+Tab presses, but the scrolling content area is now also a keyboard stop.
 
 ### Proposed AV-048 — Focus review mode
 
