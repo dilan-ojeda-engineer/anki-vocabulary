@@ -82,7 +82,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-045 | Import panel opened from the header | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
-| AV-048 | Focus review mode for one card at a time | P2 / UI | Proposed; not assigned or started | Unassigned / Unassigned | AV-043 |
+| AV-048 | Focus review mode for one card at a time | P2 / UI | Merged to `main` on November 16, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
 
 AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
 
@@ -223,6 +223,15 @@ Implementation evidence on November 15, 2026:
 - Edits and approval use the same save and server approval paths as the workspace. No separate state counts as approval.
 - Clips can be played from their sentences once approved.
 - Verify keyboard-only use and that leaving focus mode keeps the selected card and unsaved-edit protection.
+
+Implementation evidence on November 15, 2026:
+- New: `FocusReview.tsx`, a full-screen modal opened by "Focus review" in the card detail, and `focusCard.ts`, which lays the card out like the Anki note and links each spoken sentence to its clip.
+- Focus review offers Previous, Next (following the list's filter), Approve, Edit, and Close, with ←/→, Ctrl+Enter, and Esc. Approve calls the same server approval check as the workspace; there is no separate approval state.
+- Focus review does not edit. Edit closes it and puts the cursor in the card's fields, so changes use the normal save path. It cannot be opened while the card has unsaved edits, and says why.
+- Once approved, each spoken sentence with a generated clip has a player.
+- Leaving keeps the card shown in focus review selected. Workspace shortcuts pause while it is open.
+- Checks: `npm test` passed (199 unit tests, including the layout), and typecheck and lint passed. At the owner's request, `npm run test:e2e:web` then passed 36 of 36, including two new tests (keyboard use and return to the same card; unsaved-edit block and Edit). That run first found a real bug: focus review read the audio once while closed, so clips generated afterwards had no players. It now loads clips each time it opens.
+- The owner asked for the merge on November 16, 2026; no independent human peer review is recorded, and acceptance remains open.
 
 ## Current local-web acceptance criteria
 

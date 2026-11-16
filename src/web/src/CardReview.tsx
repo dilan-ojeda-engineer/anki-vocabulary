@@ -16,6 +16,7 @@ import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Tone } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 import { AudioSelection } from './AudioSelection';
+import { FocusReview } from './FocusReview';
 import { cardShortcut, isTyping } from './cardShortcuts';
 import { isApproved, stageLabels } from './cardStatus';
 import type { CardStage } from './cardStatus';
@@ -49,6 +50,7 @@ export function CardReview({
   updateMode?: boolean;
 }) {
   const [focusOnOpen, setFocusOnOpen] = useState(false);
+  const [focusReview, setFocusReview] = useState(false);
   const card =
     workspace.cards.find((item) => item.id === cardId) ?? workspace.cards[0];
   if (!card)
@@ -60,28 +62,54 @@ export function CardReview({
     );
   const ids = order ?? workspace.cards.map((item) => item.id);
   const position = ids.indexOf(card.id);
+  const step = (offset: -1 | 1) => {
+    const next = ids[position + offset];
+    if (!next) return;
+    setFocusOnOpen(true);
+    onSelect?.(next);
+  };
   return (
-    <CardEditor
-      key={`${card.id}:${card.revision}`}
-      card={card}
-      position={position}
-      count={ids.length}
-      onStep={(offset) => {
-        const next = ids[position + offset];
-        if (!next) return;
-        setFocusOnOpen(true);
-        onSelect?.(next);
-      }}
-      focusOnOpen={focusOnOpen}
-      onFocused={() => setFocusOnOpen(false)}
-      stage={stage}
-      shortcutsActive={shortcutsActive && !updateMode}
-      onChange={onChange}
-      audioRefreshVersion={audioRefreshVersion}
-      onAudioChanged={onAudioChanged}
-      onDirtyChange={onDirtyChange}
-      updateMode={updateMode}
-    />
+    <>
+      {!updateMode ? (
+        <FocusReview
+          open={focusReview}
+          card={card}
+          position={position}
+          count={ids.length}
+          onStep={step}
+          onChange={onChange}
+          onEdit={() => {
+            setFocusReview(false);
+            // After the dialog closes, put the cursor in the card's first field.
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>(
+                  '.card-workspace .review-grid textarea',
+                )
+                ?.focus(),
+            );
+          }}
+          onClose={() => setFocusReview(false)}
+        />
+      ) : null}
+      <CardEditor
+        key={`${card.id}:${card.revision}`}
+        card={card}
+        position={position}
+        count={ids.length}
+        onStep={step}
+        onOpenFocus={updateMode ? undefined : () => setFocusReview(true)}
+        focusOnOpen={focusOnOpen && !focusReview}
+        onFocused={() => setFocusOnOpen(false)}
+        stage={stage}
+        shortcutsActive={shortcutsActive && !updateMode && !focusReview}
+        onChange={onChange}
+        audioRefreshVersion={audioRefreshVersion}
+        onAudioChanged={onAudioChanged}
+        onDirtyChange={onDirtyChange}
+        updateMode={updateMode}
+      />
+    </>
   );
 }
 
@@ -90,6 +118,7 @@ function CardEditor({
   position,
   count,
   onStep,
+  onOpenFocus,
   focusOnOpen,
   onFocused,
   stage,
@@ -105,6 +134,8 @@ function CardEditor({
   position: number;
   count: number;
   onStep: (offset: -1 | 1) => void;
+  /** Opens focus review; absent in the In Anki update flow. */
+  onOpenFocus?: (() => void) | undefined;
   focusOnOpen: boolean;
   onFocused: () => void;
   stage: CardStage | undefined;
@@ -397,6 +428,23 @@ function CardEditor({
         <span className={`review-status ${status.tone}`}>{status.label}</span>
       </div>
       {!updateMode ? <MainAction stage={dirty ? undefined : stage} /> : null}
+      {onOpenFocus ? (
+        <div className="review-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={dirty}
+            onClick={onOpenFocus}
+          >
+            Focus review
+          </button>
+          <DisabledReason
+            reason={
+              dirty ? 'Save or discard your edits to open focus review.' : null
+            }
+          />
+        </div>
+      ) : null}
       {!updateMode ? (
         <div className="review-navigation">
           <button

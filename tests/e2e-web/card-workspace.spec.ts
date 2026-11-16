@@ -257,3 +257,60 @@ test('a sent card edited later is listed separately until updated in Anki', asyn
     'Changed after sending (0)',
   );
 });
+
+test('focus review works by keyboard and returns to the same card', async ({
+  page,
+  world,
+}) => {
+  await importTwoCards(page);
+  await approveCurrentCard(page);
+  await generateQueuedAudio(page);
+
+  await reviewArea(page).getByRole('button', { name: 'Focus review' }).click();
+  const focus = page.getByRole('dialog', { name: /^Focus review/ });
+  await expect(focus).toHaveAccessibleName(/^Focus review · awkward/);
+  await expect(focus.getByRole('article', { name: 'Front' })).toContainText(
+    'What does this expression mean?',
+  );
+  // Approved: each spoken sentence has a player.
+  await expect(focus.getByRole('button', { name: 'Approved' })).toBeDisabled();
+  await expect(focus.locator('audio')).toHaveCount(6);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(focus).toHaveAccessibleName(/^Focus review · draining/);
+  await expect(
+    focus.getByText('Approve this revision to unlock audio.'),
+  ).toBeVisible();
+  await expect(focus.locator('audio')).toHaveCount(0);
+  await page.keyboard.press('Control+Enter');
+  await expect(focus.getByRole('button', { name: 'Approved' })).toBeDisabled();
+
+  await page.keyboard.press('Escape');
+  await expect(focus).toBeHidden();
+  await expect(detailTitle(page)).toHaveText('draining');
+  await expect(
+    reviewArea(page).getByRole('button', { name: 'Approved' }),
+  ).toBeDisabled();
+  expect(world.anki.calls).not.toContain('notes.create');
+});
+
+test('focus review is unavailable with unsaved edits, and Edit returns to the editor', async ({
+  page,
+}) => {
+  await importTwoCards(page);
+  const review = reviewArea(page);
+  await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
+  await expect(
+    review.getByRole('button', { name: 'Focus review' }),
+  ).toBeDisabled();
+  await expect(
+    review.getByText('Save or discard your edits to open focus review.'),
+  ).toBeVisible();
+  await review.getByRole('button', { name: 'Discard edits' }).click();
+
+  await review.getByRole('button', { name: 'Focus review' }).click();
+  const focus = page.getByRole('dialog', { name: /^Focus review/ });
+  await focus.getByRole('button', { name: 'Edit' }).click();
+  await expect(focus).toBeHidden();
+  await expect(review.getByRole('textbox', { name: 'Target' })).toBeFocused();
+});

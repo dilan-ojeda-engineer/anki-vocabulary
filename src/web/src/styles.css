@@ -645,6 +645,67 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+/* Focus review: one card full screen, laid out like the Anki card. */
+.focus-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-5) max(var(--space-4), calc((100% - 820px) / 2));
+  border: 0;
+  color: var(--color-text);
+  background: var(--color-page);
+}
+
+.focus-dialog::backdrop {
+  background: var(--overlay-backdrop);
+}
+
+.focus-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.focus-toolbar h2 {
+  margin: 0;
+  margin-right: auto;
+}
+
+.focus-card {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-5) 0;
+}
+
+.focus-side {
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  font-size: 1.1rem;
+  line-height: 1.6;
+}
+
+.focus-side h3 {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: 1rem;
+}
+
+.focus-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.focus-line audio {
+  height: 32px;
+}
+
 /* Import panel: a modal over the workspace. */
 .import-dialog {
   width: min(900px, calc(100% - 2 * var(--space-4)));
