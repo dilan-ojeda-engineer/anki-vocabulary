@@ -83,7 +83,7 @@ The redesign changes the React layer in `src/web/src`. It keeps the existing ser
 | AV-046 | In Anki view for loading and updating delivered notes | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042, AV-043 |
 | AV-047 | Settings section for connection, speech, and app preferences | P1 / UI | Merged to `main` on November 15, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-042 |
 | AV-048 | Focus review mode for one card at a time | P2 / UI | Merged to `main` on November 16, 2026 at the owner's request; awaiting owner acceptance | Unassigned / Unassigned | AV-043 |
-| AV-049 | Match the Option B mockup's layout and visual design | P1 / UI | Implemented on branch `feat/AV-049-option-b-layout` (not committed); checks pass, owner comparison pending | Unassigned / Unassigned | AV-042 through AV-048 |
+| AV-049 | Match the Option B mockup's layout and visual design | P1 / UI | Merged to `main` on November 16, 2026 at the owner's request; awaiting owner comparison and acceptance | Unassigned / Unassigned | AV-042 through AV-048 |
 
 AV-045 and AV-047 can proceed in parallel with AV-043 once AV-042 lands, if the team coordinates the shared shell. Each task keeps the workflow usable at the end; none may leave a feature unreachable between tasks.
 
