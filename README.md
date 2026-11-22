@@ -6,6 +6,7 @@ A planned local web tool for reviewing English Coach cards, generating target/ex
 
 ## Start here
 
+- [User manual: every feature with prerequisites, steps, and results](docs/USER_MANUAL.md)
 - [Current local web direction and accepted initial requirements](docs/LOCAL_WEB_PLAN.md)
 - [English Coach paste and file import formats](docs/IMPORT_FORMATS.md)
 - [Windows development setup, checks, and AV-002 evidence](docs/DEVELOPMENT.md)
