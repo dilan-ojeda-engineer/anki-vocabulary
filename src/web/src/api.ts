@@ -32,12 +32,41 @@ import {
 } from '../../shared/note-update';
 import type { NoteUpdateRequest } from '../../shared/note-update';
 
+import {
+  noteTypeListSchema,
+  noteTypePreviewSchema,
+} from '../../shared/note-types';
+import type { NoteTypePreviewRequest } from '../../shared/note-types';
+import { mappingListSchema, mappingSchema } from '../../shared/mappings';
+import {
+  mappedDeliveryPreviewSchema,
+  mappedDeliveryResultSchema,
+} from '../../shared/mapped-delivery';
+import type { MappedDeliveryRequest } from '../../shared/mapped-delivery';
+import {
+  mappedNoteListSchema,
+  mappedUpdatePreviewSchema,
+  mappedUpdateResultSchema,
+} from '../../shared/mapped-update';
+import type { SaveMappingRequest } from '../../shared/mappings';
+import {
+  mappedAudioPreflightSchema,
+  mappedAudioReviewSchema,
+  mappedWorkspaceSchema,
+} from '../../shared/mapped-cards';
+import type {
+  MappedCardUpdate,
+  MappedImportRequest,
+} from '../../shared/mapped-cards';
+
 let workspaceToken: string | null = null;
 
 export class WorkspaceConflictError extends Error {}
 export class AudioRequestError extends Error {}
 export class DeliveryRequestError extends Error {}
 export class NoteUpdateRequestError extends Error {}
+/** A mapping or mapped-card request the server refused, with its reason. */
+export class MappedRequestError extends Error {}
 export async function listNotes(deckId: string) {
   return noteListSchema.parse(await post('/api/notes/list', { deckId }));
 }
@@ -182,6 +211,161 @@ export async function selectAudio(id: string, input: AudioSelectionRequest) {
   }
 }
 
+/** Note types of the connected collection; throws when Anki is unavailable. */
+export async function getNoteTypes() {
+  const response = await fetch('/api/note-types', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Note types are unavailable.');
+  return noteTypeListSchema.parse(await response.json());
+}
+
+/** Renders one card template into sandboxed front and back documents. */
+export async function previewNoteType(input: NoteTypePreviewRequest) {
+  return noteTypePreviewSchema.parse(
+    await post('/api/note-types/preview', input),
+  );
+}
+
+export async function getMappings() {
+  const response = await fetch('/api/mappings', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Saved mappings are unavailable.');
+  return mappingListSchema.parse(await response.json());
+}
+
+export async function saveMapping(input: SaveMappingRequest) {
+  return mappingSchema.parse(await post('/api/mappings', input));
+}
+
+export async function getMappedCards() {
+  const response = await fetch('/api/mapped-cards', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Mapped cards could not be loaded.');
+  return mappedWorkspaceSchema.parse(await response.json());
+}
+
+export async function previewMappedImport(input: MappedImportRequest) {
+  return importPreviewSchema.parse(
+    await post('/api/mapped-cards/import/preview', input),
+  );
+}
+
+export async function saveMappedImport(
+  input: MappedImportRequest,
+  selected: number[],
+) {
+  return mappedWorkspaceSchema.parse(
+    await post('/api/mapped-cards/import/save', { ...input, selected }),
+  );
+}
+
+export async function updateMappedCard(id: string, input: MappedCardUpdate) {
+  return mappedWorkspaceSchema.parse(
+    await post(`/api/mapped-cards/${id}`, input, 'PATCH'),
+  );
+}
+
+export async function approveMappedCard(id: string, input: ApproveCardRequest) {
+  return mappedWorkspaceSchema.parse(
+    await post(`/api/mapped-cards/${id}/approval`, input),
+  );
+}
+
+export async function previewMappedCard(id: string, templateIndex: number) {
+  return noteTypePreviewSchema.parse(
+    await post(`/api/mapped-cards/${id}/preview`, { templateIndex }),
+  );
+}
+
+export async function moveMappedCards(
+  fromMappingId: string,
+  toMappingId: string,
+) {
+  return mappedWorkspaceSchema.parse(
+    await post('/api/mapped-cards/move', { fromMappingId, toMappingId }),
+  );
+}
+
+type CardRef = { expectedRevision: number; expectedContentHash: string };
+
+export async function reviewMappedAudio(id: string, ref: CardRef) {
+  return mappedAudioReviewSchema.parse(
+    await post(`/api/mapped-cards/${id}/audio`, ref),
+  );
+}
+
+export async function prepareMappedAudio(id: string, ref: CardRef) {
+  return mappedAudioPreflightSchema.parse(
+    await post(`/api/mapped-cards/${id}/audio-prepare`, ref),
+  );
+}
+
+export async function generateMappedAudio(
+  id: string,
+  ref: CardRef,
+  preflightId: string,
+) {
+  return mappedAudioReviewSchema.parse(
+    await post(`/api/mapped-cards/${id}/audio-generate`, {
+      ...ref,
+      preflightId,
+    }),
+  );
+}
+
+export async function selectMappedAudio(
+  id: string,
+  ref: CardRef,
+  placementIds: string[],
+) {
+  return mappedWorkspaceSchema.parse(
+    await post(`/api/mapped-cards/${id}/audio-selection`, {
+      ...ref,
+      placementIds,
+    }),
+  );
+}
+
+export async function getMappedDeliveryStatus() {
+  const response = await fetch('/api/mapped-cards/delivery/status', {
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Mapped delivery receipts unavailable.');
+  return mappedDeliveryResultSchema.parse(await response.json());
+}
+
+export async function prepareMappedDelivery(input: MappedDeliveryRequest) {
+  return mappedDeliveryPreviewSchema.parse(
+    await post('/api/mapped-cards/delivery/prepare', input),
+  );
+}
+
+export async function sendMappedDelivery(previewId: string) {
+  return mappedDeliveryResultSchema.parse(
+    await post('/api/mapped-cards/delivery/send', {
+      previewId,
+      reviewed: true,
+    }),
+  );
+}
+
+export async function listMappedNotes() {
+  const response = await fetch('/api/mapped-cards/notes', {
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Mapped notes could not be loaded.');
+  return mappedNoteListSchema.parse(await response.json());
+}
+
+export async function prepareMappedUpdate(cardId: string) {
+  return mappedUpdatePreviewSchema.parse(
+    await post('/api/mapped-cards/notes/prepare', { cardId }),
+  );
+}
+
+export async function sendMappedUpdate(previewId: string) {
+  return mappedUpdateResultSchema.parse(
+    await post('/api/mapped-cards/notes/send', { previewId, reviewed: true }),
+  );
+}
+
 export async function getWorkspace() {
   const response = await fetch('/api/workspace', { cache: 'no-store' });
   if (!response.ok) throw new Error('Workspace could not be loaded.');
@@ -249,6 +433,16 @@ async function post(
       data.message.length <= 300
     )
       throw new DeliveryRequestError(data.message);
+    if (
+      typeof code === 'string' &&
+      code.startsWith('mapping-') &&
+      data &&
+      typeof data === 'object' &&
+      'message' in data &&
+      typeof data.message === 'string' &&
+      data.message.length <= 1000
+    )
+      throw new MappedRequestError(data.message);
     if (message) throw new AudioRequestError(message);
     throw new Error('Workspace request failed.');
   }

@@ -56,6 +56,7 @@ const pairs = [
   ['success-text', 'success-surface'],
   ['success-text', 'surface'],
   ['warning-text', 'warning-surface'],
+  ['warning-text', 'surface'],
   ['error-text', 'error-surface'],
   ['error-text', 'surface'],
   ['error-text', 'surface-subtle'],

@@ -1,0 +1,304 @@
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { MappedAudioService } from '../../src/server/mapped-audio-service';
+import { MappedDeliveryService } from '../../src/server/mapped-delivery-service';
+import { startApi } from '../helpers/api-server';
+import {
+  fakeSpeech,
+  mappedSetup,
+  wordSentenceJson,
+} from '../helpers/mapped-fixtures';
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+async function setup() {
+  const world = await mappedSetup();
+  cleanups.push(world.cleanup);
+  const speech = fakeSpeech();
+  const audio = new MappedAudioService(
+    join(world.directory, 'audio'),
+    world.cards,
+    {
+      provider: () => speech.provider,
+      readAllowance: async () => speech.allowance,
+    },
+  );
+  const delivery = new MappedDeliveryService(
+    join(world.directory, 'delivery'),
+    world.cards,
+    audio,
+    world.client,
+  );
+  const saved = await world.cards.add(
+    { mappingId: world.mapping.id, text: wordSentenceJson },
+    [1, 2],
+  );
+  const refs = [];
+  for (const card of saved.cards) {
+    await world.cards.approve(card.id, {
+      expectedRevision: 1,
+      expectedContentHash: card.contentHash,
+    });
+    refs.push({ id: card.id, revision: 1, contentHash: card.contentHash });
+  }
+  // The first card sends all its clips; the second sends none.
+  const ref = {
+    expectedRevision: 1,
+    expectedContentHash: saved.cards[0]!.contentHash,
+  };
+  const preflight = await audio.prepare(refs[0]!.id, ref);
+  await audio.generate(refs[0]!.id, { ...ref, preflightId: preflight.id });
+  await audio.select(refs[1]!.id, {
+    expectedRevision: 1,
+    expectedContentHash: saved.cards[1]!.contentHash,
+    placementIds: [],
+  });
+  return { ...world, audio, delivery, refs, cards: world.cards };
+}
+
+const send = async (
+  world: Awaited<ReturnType<typeof setup>>,
+  refs = world.refs,
+) => {
+  const preview = await world.delivery.prepare({ deckId: '2', cards: refs });
+  return {
+    preview,
+    result: await world.delivery.send(preview.previewId),
+  };
+};
+
+it('shows the note type, its templates, the deck, and the tags before sending, and writes nothing', async () => {
+  const world = await setup();
+  const preview = await world.delivery.prepare({
+    deckId: '2',
+    cards: world.refs,
+  });
+  expect(preview).toMatchObject({
+    profile: 'Disposable',
+    deckName: 'English::Test',
+    noteTypes: [
+      { name: 'Word + sentence', templates: ['Recognize', 'Recall'] },
+    ],
+    tags: ['anki-vocabulary', 'av-source::<card id>'],
+  });
+  expect(
+    preview.items.map((item) => [item.label, item.intent, item.audioCount]),
+  ).toEqual([
+    ['resilient', 'create', 3],
+    ['thrive', 'create', 0],
+  ]);
+  expect(world.state.notes).toHaveLength(0);
+  expect(world.state.calls).not.toContain('media.store');
+});
+
+it('creates one tagged note per card with its audio, records card IDs, and never edits the note type', async () => {
+  const world = await setup();
+  const { result } = await send(world);
+  expect(result.items.map((item) => [item.state, item.intent])).toEqual([
+    ['complete', 'create'],
+    ['complete', 'create'],
+  ]);
+  expect(world.state.notes).toHaveLength(2);
+  const note = world.state.notes[0]!;
+  expect(note.tags).toEqual([
+    'anki-vocabulary',
+    `av-source::${world.refs[0]!.id}`,
+  ]);
+  expect(note.cardIds).toHaveLength(2);
+  expect(result.items[0]!.cardIds).toEqual(note.cardIds);
+  expect(note.fields).toMatchObject({
+    Word: 'resilient',
+    Sentence: 'She stayed resilient.<br>Towns can be resilient.',
+    Notes: '',
+  });
+  expect(note.fields['Word audio']).toMatch(/^\[sound:av_[0-9a-f]{64}\.wav\]$/);
+  expect(note.fields['Sentence audio']).toMatch(
+    /^(\[sound:av_[0-9a-f]{64}\.wav\]){2}$/,
+  );
+  expect(world.state.media.size).toBe(3);
+  expect(world.state.calls).not.toContain('noteTypes.create');
+  expect(world.state.calls).not.toContain('notes.update');
+
+  const receipts = await world.delivery.receipts();
+  expect(receipts[0]).toMatchObject({
+    noteId: note.id,
+    cardIds: note.cardIds,
+    noteTypeId: world.noteTypeId,
+    mappingId: world.mapping.id,
+    fingerprint: world.mapping.fingerprint,
+    fields: note.fields,
+    state: 'complete',
+  });
+
+  // Sending again changes nothing.
+  const again = await send(world);
+  expect(again.preview.items.map((item) => item.intent)).toEqual([
+    'unchanged',
+    'unchanged',
+  ]);
+  expect(world.state.notes).toHaveLength(2);
+});
+
+it('reconciles a lost reply by tag search before any retry, and never sends twice', async () => {
+  const world = await setup();
+  const one = [world.refs[1]!];
+  world.state.lost = 'after';
+  const first = await send(world, one);
+  expect(first.result.items[0]).toMatchObject({
+    state: 'ambiguous',
+    intent: 'omit',
+  });
+  expect(world.state.notes).toHaveLength(1);
+  const second = await send(world, one);
+  expect(second.preview.items[0]!.intent).toBe('reconcile');
+  expect(second.result.items[0]).toMatchObject({
+    state: 'complete',
+    intent: 'reconcile',
+  });
+  expect(world.state.notes).toHaveLength(1);
+
+  // A reply lost before Anki created the note: the retry creates it once.
+  const other = [world.refs[0]!];
+  world.state.lost = 'before';
+  expect((await send(world, other)).result.items[0]!.state).toBe('ambiguous');
+  const retried = await send(world, other);
+  expect(retried.preview.items[0]!.reason).toContain('Not found in Anki');
+  expect(retried.result.items[0]!.state).toBe('complete');
+  expect(world.state.notes).toHaveLength(2);
+});
+
+it('reports a note Anki refused as failed and keeps no receipt for it', async () => {
+  const world = await setup();
+  const one = [world.refs[1]!];
+  await send(world, one);
+  // A second card with the same first field: Anki's duplicate rule refuses it.
+  const saved = await world.cards.add(
+    { mappingId: world.mapping.id, text: wordSentenceJson },
+    [2],
+  );
+  const copy = saved.cards.at(-1)!;
+  const ref = { expectedRevision: 1, expectedContentHash: copy.contentHash };
+  await world.cards.approve(copy.id, ref);
+  await world.audio.select(copy.id, { ...ref, placementIds: [] });
+  const refused = await send(world, [
+    { id: copy.id, revision: 1, contentHash: copy.contentHash },
+  ]);
+  expect(refused.result.items[0]).toMatchObject({ state: 'failed' });
+  expect(refused.result.items[0]!.reason).toContain('Anki refused this note');
+  expect(world.state.notes).toHaveLength(1);
+  expect(
+    (await world.delivery.status()).items.map((item) => item.cardId),
+  ).not.toContain(copy.id);
+});
+
+it('blocks a card whose tag is on several notes, a changed card after sending, and filtered decks', async () => {
+  const world = await setup();
+  await send(world, [world.refs[1]!]);
+  world.state.notes.push({ ...world.state.notes[0]!, id: '999' });
+  const blocked = await world.delivery.prepare({
+    deckId: '2',
+    cards: [world.refs[1]!],
+  });
+  expect(blocked.items[0]!.intent).toBe('unchanged');
+  // An edit after sending is an update, not a second note.
+  const card = (await world.cards.read()).cards[1]!;
+  const edited = (
+    await world.cards.update(card.id, {
+      expectedRevision: 1,
+      fields: { ...card.fields, Definition: 'grow strongly' },
+      included: true,
+    })
+  ).cards[1]!;
+  await world.cards.approve(card.id, {
+    expectedRevision: 2,
+    expectedContentHash: edited.contentHash,
+  });
+  const changed = await world.delivery.prepare({
+    deckId: '2',
+    cards: [{ id: card.id, revision: 2, contentHash: edited.contentHash }],
+  });
+  expect(changed.items[0]).toMatchObject({
+    state: 'blocked',
+    reason: 'Already sent. Update it from In Anki instead.',
+  });
+
+  // A card with no receipt whose tag is already on two notes is blocked.
+  const tag = `av-source::${world.refs[0]!.id}`;
+  world.state.notes.push(
+    { ...world.state.notes[0]!, id: '997', tags: [tag] },
+    { ...world.state.notes[0]!, id: '998', tags: [tag] },
+  );
+  const twice = await world.delivery.prepare({
+    deckId: '2',
+    cards: [world.refs[0]!],
+  });
+  expect(twice.items[0]!.reason).toContain('More than one note');
+  await expect(
+    world.delivery.prepare({ deckId: '99', cards: world.refs }),
+  ).rejects.toThrow('normal deck');
+});
+
+it('needs approval and complete selected audio, and serves delivery over HTTP with confirmation', async () => {
+  const world = await setup();
+  const card = (await world.cards.read()).cards[0]!;
+  await world.audio.select(card.id, {
+    expectedRevision: 1,
+    expectedContentHash: card.contentHash,
+    placementIds: ['3:0'],
+  });
+  const edited = await world.cards.update(card.id, {
+    expectedRevision: 1,
+    fields: { ...card.fields, Word: 'resilience' },
+    included: true,
+  });
+  const unapproved = await world.delivery.prepare({
+    deckId: '2',
+    cards: [
+      { id: card.id, revision: 2, contentHash: edited.cards[0]!.contentHash },
+    ],
+  });
+  expect(unapproved.items[0]).toMatchObject({
+    state: 'blocked',
+    reason: 'Card requires approval of its current revision.',
+  });
+
+  const api = await startApi({
+    mappedCards: {
+      cards: world.cards,
+      mappings: world.mappings,
+      preview: world.preview,
+      delivery: world.delivery,
+    },
+  });
+  cleanups.push(api.stop);
+  const prepared = await api.send('/api/mapped-cards/delivery/prepare', {
+    deckId: '2',
+    cards: [world.refs[1]!],
+  });
+  const { previewId } = (await prepared.json()) as { previewId: string };
+  expect(
+    (
+      await api.send('/api/mapped-cards/delivery/send', {
+        previewId,
+        reviewed: false,
+      })
+    ).status,
+  ).toBe(400);
+  expect(world.state.notes).toHaveLength(0);
+  expect(
+    (
+      await api.send('/api/mapped-cards/delivery/send', {
+        previewId,
+        reviewed: true,
+      })
+    ).status,
+  ).toBe(200);
+  expect(world.state.notes).toHaveLength(1);
+  const status = (await (
+    await api.get('/api/mapped-cards/delivery/status')
+  ).json()) as { items: unknown[] };
+  expect(status.items).toHaveLength(1);
+});

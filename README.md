@@ -21,6 +21,7 @@ A planned local web tool for reviewing English Coach cards, generating target/ex
 - [Five-word prototype configuration, readiness, and acceptance scenarios](docs/PROTOTYPE_PLAN.md)
 - [English Coach evaluation inputs, expectations, and review rubric](docs/AI_EVALUATION.md)
 - [Product and architecture decision register](docs/DECISIONS.md)
+- [Proposed design for mapped (user-owned) note types](docs/MAPPED_NOTE_TYPES.md)
 - [How to contribute and review changes](CONTRIBUTING.md)
 - [Shared instructions for coding assistants](AGENTS.md)
 - [Assigning, reviewing, and resuming an AI coding task](docs/AI_TASK_WORKFLOW.md)
@@ -57,7 +58,7 @@ The application remains in this repository and uses **strict TypeScript, React, 
 
 See the [local web plan](docs/LOCAL_WEB_PLAN.md) for current boundaries and acceptance scenarios. [PROJECT.md](docs/PROJECT.md) retains the earlier Electron proposal as historical design context until its reusable requirements are migrated.
 
-See the [Anki note structure review](docs/ANKI_NOTE_STRUCTURE.md) for the mapping between official teaching sections, audio fields, and internal tracking fields visible in Anki's editor. Its smaller-layout recommendation is documented; existing note types have not been migrated.
+See the [Anki note structure review](docs/ANKI_NOTE_STRUCTURE.md) for the mapping between official teaching sections, audio fields, and internal tracking fields visible in Anki's editor. Its smaller layout (v2) is used for new notes; existing v1 notes are not migrated.
 
 ## Run the local web foundation
 

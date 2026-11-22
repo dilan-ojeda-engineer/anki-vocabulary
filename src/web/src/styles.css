@@ -230,7 +230,7 @@ button[aria-disabled='true']:not(.chip-button) {
   background: var(--color-warning-surface);
 }
 
-:is(.status, .status-chip).error {
+:is(.status, .status-chip, .stage-badge).error {
   color: var(--color-error-text);
   background: var(--color-error-surface);
 }
@@ -1242,4 +1242,168 @@ button.inverse:not(:disabled) {
   .batch-bar {
     bottom: 72px;
   }
+}
+
+/* Note types: the list beside the selected note type's details. */
+.note-types {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: var(--space-4);
+}
+
+.note-types > section {
+  margin-top: 0;
+}
+
+@media (width < 720px) {
+  .note-types {
+    grid-template-columns: 1fr;
+  }
+}
+
+.preview-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.preview-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.preview-frames figure {
+  margin: 0;
+}
+
+.preview-frames figcaption {
+  margin-bottom: var(--space-1);
+  font-weight: var(--font-weight-label);
+}
+
+/* Template pages bring their own colors; the frame keeps a light canvas. */
+.preview-frames iframe {
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+}
+
+/* Mapping editor: one row per field; wide tables scroll inside their box. */
+.table-scroll {
+  overflow-x: auto;
+  margin-top: var(--space-3);
+}
+
+.mapping-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mapping-table :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.mapping-table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mapping-issues {
+  margin: var(--space-3) 0 0;
+  color: var(--color-warning-text);
+}
+
+/* Holds the English Coach workspace so it keeps its full height. */
+.mode-frame:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.cards-mode {
+  margin-bottom: var(--space-3);
+}
+
+.mapped-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.mapped-fields .wide {
+  grid-column: 1 / -1;
+}
+
+.mapped-clips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapped-clip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mapped-clip-what {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.send-summary {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0;
+}
+
+.send-summary > div {
+  display: contents;
+}
+
+.send-summary dt {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-label);
+}
+
+.send-summary dd {
+  margin: 0;
+}
+
+.delivery-items {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-4);
+}
+
+.delivery-items li {
+  margin-bottom: var(--space-2);
+}
+
+.mapped-notes {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapped-note {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mapped-note p {
+  margin: var(--space-1) 0;
 }

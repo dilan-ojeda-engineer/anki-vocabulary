@@ -1,4 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { sendJson } from './http-helpers';
+import { handleNoteTypeRoute } from './note-type-routes';
+import type { NoteTypeRouteOptions } from './note-type-routes';
+import { handleMappedCardRoute } from './mapped-card-routes';
+import type { MappedCardRouteOptions } from './mapped-card-routes';
 import { appInfoSchema, localWebStatusSchema } from '../shared/local-web';
 import type { AppInfo, LocalWebStatus } from '../shared/local-web';
 import {
@@ -40,23 +45,6 @@ import {
 
 export type StatusReader = () => Promise<LocalWebStatus>;
 
-function sendJson(
-  response: ServerResponse,
-  status: number,
-  body: unknown,
-  extraHeaders: Record<string, string> = {},
-): void {
-  const content = JSON.stringify(body);
-  response.writeHead(status, {
-    'Cache-Control': 'no-store',
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(content),
-    'X-Content-Type-Options': 'nosniff',
-    ...extraHeaders,
-  });
-  response.end(content);
-}
-
 export function createApiHandler(options: {
   expectedHosts: ReadonlySet<string>;
   expectedOrigins: ReadonlySet<string>;
@@ -67,6 +55,8 @@ export function createApiHandler(options: {
   delivery?: DeliveryService;
   speechSettings?: SpeechSettingsService;
   notes?: NoteUpdateService;
+  noteTypes?: NoteTypeRouteOptions;
+  mappedCards?: MappedCardRouteOptions;
   info?: AppInfo;
 }) {
   return async (
@@ -84,6 +74,29 @@ export function createApiHandler(options: {
     const origin = request.headers.origin;
     if (origin && !options.expectedOrigins.has(origin)) {
       sendJson(response, 403, { error: 'origin-not-allowed' });
+      return true;
+    }
+    if (url.pathname.startsWith('/api/mapped-cards')) {
+      if (!options.mappedCards)
+        sendJson(response, 503, { error: 'mapped-cards-unavailable' });
+      else
+        await handleMappedCardRoute(request, response, url, {
+          ...options.mappedCards,
+          guard: options,
+        });
+      return true;
+    }
+    if (
+      url.pathname.startsWith('/api/note-types') ||
+      url.pathname === '/api/mappings'
+    ) {
+      if (!options.noteTypes)
+        sendJson(response, 503, { error: 'note-types-unavailable' });
+      else
+        await handleNoteTypeRoute(request, response, url, {
+          ...options.noteTypes,
+          guard: options,
+        });
       return true;
     }
     if (url.pathname.startsWith('/api/notes/')) {

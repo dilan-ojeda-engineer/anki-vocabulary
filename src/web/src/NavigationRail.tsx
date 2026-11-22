@@ -15,6 +15,12 @@ const icons: Record<View, ReactNode> = {
       <path d="M7 3h12a2 2 0 0 1 2 2v12" />
     </>
   ),
+  noteTypes: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18M9 9v11" />
+    </>
+  ),
   anki: (
     <>
       <ellipse cx="12" cy="6" rx="8" ry="3" />
@@ -30,7 +36,7 @@ const icons: Record<View, ReactNode> = {
   ),
 };
 
-const views: View[] = ['cards', 'anki', 'settings'];
+const views: View[] = ['cards', 'noteTypes', 'anki', 'settings'];
 
 /** Main navigation; other views stay unavailable while edits are unsaved. */
 export function NavigationRail({

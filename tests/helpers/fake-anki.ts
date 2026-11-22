@@ -108,7 +108,7 @@ export function fakeAnki() {
         break;
       case 'noteTypes.get': {
         const { id } = noteTypeRef.parse(params.noteType);
-        result = state.models.find((model) => model.id === id);
+        result = state.models.find((model) => model.id === id) ?? null;
         break;
       }
       case 'noteTypes.create': {
@@ -126,6 +126,30 @@ export function fakeAnki() {
         break;
       }
       case 'notes.search': {
+        const tagged = /^"note:((?:[^"\\]|\\.)*)" tag:(\S+)$/.exec(
+          String(params.query),
+        );
+        if (tagged) {
+          const name = tagged[1]!.replace(/\\(.)/g, '$1');
+          const tag = tagged[2]!.toLowerCase();
+          // Like Anki: case-insensitive, and child tags match too.
+          const ids = state.notes
+            .filter(
+              (note) =>
+                note.noteType.name === name &&
+                note.tags.some(
+                  (item) =>
+                    item.toLowerCase() === tag ||
+                    item.toLowerCase().startsWith(`${tag}::`),
+                ),
+            )
+            .map((note) => note.id);
+          result = {
+            ids: ids.slice(0, 2),
+            nextCursor: ids.length > 2 ? 'more' : null,
+          };
+          break;
+        }
         const source = String(params.query).slice('AvSourceId:'.length);
         const found = state.notes.filter(
           (note) => note.fields.AvSourceId === source,
@@ -151,17 +175,41 @@ export function fakeAnki() {
         const { id: modelId } = noteTypeRef.parse(params.noteType);
         const model = state.models.find((item) => item.id === modelId);
         if (!model) return failure('notFound');
+        // One card per template; the first ID keeps the older single-card numbering.
+        const templateCount = Array.isArray(model.templates)
+          ? model.templates.length
+          : 1;
+        const cardIds = [
+          cardId,
+          ...Array.from({ length: templateCount - 1 }, (_, index) =>
+            String(9000 + state.notes.length * 10 + index),
+          ),
+        ];
+        const fields = z.record(z.string(), z.string()).parse(params.fields);
+        // Like Anki: refuse a duplicate first field within the note type.
+        const firstField = Array.isArray(model.fields)
+          ? z.object({ name: z.string() }).safeParse(model.fields[0]).data?.name
+          : undefined;
+        if (
+          firstField !== undefined &&
+          state.notes.some(
+            (other) =>
+              other.noteType.id === modelId &&
+              other.fields[firstField] === fields[firstField],
+          )
+        )
+          return failure('validationFailed');
         const note: FakeNote = {
           id,
           noteType: { id: modelId, name: String(model.name) },
-          fields: z.record(z.string(), z.string()).parse(params.fields),
+          fields,
           tags: z.array(z.string()).parse(params.tags ?? []),
-          cardIds: [cardId],
+          cardIds,
           modifiedAt: '2026-11-03T00:00:00Z',
         };
         state.notes.push(note);
         if (lost === 'after') throw new Error('response lost after commit');
-        result = { noteId: id, cardIds: [cardId] };
+        result = { noteId: id, cardIds };
         break;
       }
       case 'cards.get': {
@@ -279,3 +327,60 @@ export function wave(seed = 0) {
   b.writeInt16LE(seed, 44);
   return b;
 }
+
+/** A user-owned note type, as Anki returns it from noteTypes.get. */
+export type FakeNoteType = {
+  name: string;
+  kind?: 'normal' | 'cloze';
+  fields: string[];
+  templates: { name: string; questionHtml: string; answerHtml: string }[];
+  css?: string;
+};
+
+/** Adds a note type the user created in Anki; returns its ID. */
+export function addNoteType(
+  state: ReturnType<typeof fakeAnki>['state'],
+  noteType: FakeNoteType,
+): string {
+  const id = String(10 + state.models.length);
+  state.models.push({
+    id,
+    name: noteType.name,
+    kind: noteType.kind ?? 'normal',
+    fields: noteType.fields.map((name) => ({ name })),
+    templates: noteType.templates.map((template) => ({
+      ...template,
+      deck: null,
+    })),
+    css: noteType.css ?? '.card { font-family: Arial; }',
+    sortField: noteType.fields[0],
+  });
+  return id;
+}
+
+/** A two-template note type used by the mapped note-type tests. */
+export const wordSentenceType: FakeNoteType = {
+  name: 'Word + sentence',
+  fields: [
+    'Word',
+    'Definition',
+    'Sentence',
+    'Word audio',
+    'Sentence audio',
+    'Notes',
+  ],
+  templates: [
+    {
+      name: 'Recognize',
+      questionHtml: '<div class="word">{{Word}}</div>{{Word audio}}',
+      answerHtml:
+        '{{FrontSide}}<hr id="answer">{{Definition}}<p>{{Sentence}}</p>{{Sentence audio}}',
+    },
+    {
+      name: 'Recall',
+      questionHtml: '{{#Definition}}{{Definition}}{{/Definition}}',
+      answerHtml: '{{FrontSide}}<hr id="answer">{{Word}}',
+    },
+  ],
+  css: '.card { font-family: Georgia; color: #123456; } .word { font-size: 28px; }',
+};

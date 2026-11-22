@@ -1,10 +1,10 @@
 # Development backlog
 
-**Version:** 0.6
+**Version:** 0.7
 
 **Date:** November 22, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058, none started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions are proposed and awaiting review; AV-051 through AV-057 were implemented for review on November 22, 2026, and AV-058 was run on the disposable real Anki profile with fake speech on November 22, 2026 and is in review. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -89,15 +89,15 @@ The owner approved this breakdown on November 22, 2026. It divides AV-039 into r
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-050 | Decide identity, mapping, fingerprint, approval, preview isolation, and content source for mapped note types | P2 / design gate | Backlog; proposed, not started | Unassigned / Unassigned | AV-037 |
-| AV-051 | Read-only note-type browser with fields, templates, cards per note, and structure fingerprint | P2 / read-only | Backlog; proposed, not started | Unassigned / Unassigned | AV-050 |
-| AV-052 | Isolated preview of a selected card template | P2 / read-only | Backlog; proposed, not started | Unassigned / Unassigned | AV-051 |
-| AV-053 | Field mapping editor and saved mappings bound to collection, note type, and fingerprint | P2 / mapping | Backlog; proposed, not started | Unassigned / Unassigned | AV-051 |
-| AV-054 | Generic profile: editing controls, validation, and exact-revision approval built from a saved mapping | P2 / review | Backlog; proposed, not started | Unassigned / Unassigned | AV-052, AV-053 |
-| AV-055 | Audio for mapped example and audio-destination fields | P2 / audio | Backlog; proposed, not started | Unassigned / Unassigned | AV-054 |
-| AV-056 | Create new notes of a mapped note type with receipts and reconciliation | P2 / delivery | Backlog; proposed, not started | Unassigned / Unassigned | AV-054, AV-055; disposable Anki profile |
-| AV-057 | Load and update existing notes of a mapped note type in place | P2 / update | Backlog; proposed, not started | Unassigned / Unassigned | AV-056 |
-| AV-058 | Demonstrate and accept English Coach plus one other mapped note type end to end | P2 / acceptance gate | Backlog; proposed, not started | Unassigned / Unassigned | AV-050 through AV-057 |
+| AV-050 | Decide identity, mapping, fingerprint, approval, preview isolation, and content source for mapped note types | P2 / design gate | In review; decisions proposed November 22, 2026, awaiting owner acceptance | Unassigned / Unassigned | AV-037 |
+| AV-051 | Read-only note-type browser with fields, templates, cards per note, and structure fingerprint | P2 / read-only | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-050 |
+| AV-052 | Isolated preview of a selected card template | P2 / read-only | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-051 |
+| AV-053 | Field mapping editor and saved mappings bound to collection, note type, and fingerprint | P2 / mapping | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-051 |
+| AV-054 | Generic profile: editing controls, validation, and exact-revision approval built from a saved mapping | P2 / review | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-052, AV-053 |
+| AV-055 | Audio for mapped example and audio-destination fields | P2 / audio | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-054 |
+| AV-056 | Create new notes of a mapped note type with receipts and reconciliation | P2 / delivery | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-054, AV-055; disposable Anki profile |
+| AV-057 | Load and update existing notes of a mapped note type in place | P2 / update | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-056 |
+| AV-058 | Demonstrate and accept English Coach plus one other mapped note type end to end | P2 / acceptance gate | In review; run on the disposable real Anki profile with fake speech on November 22, 2026 | Unassigned / Unassigned | AV-050 through AV-057 |
 
 AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-050 starts until the owner accepts its decisions.
 
@@ -114,23 +114,25 @@ AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-05
 - **Content source:** decide where content for non–English Coach notes comes from (manual entry, JSON import shaped by the mapping, or a per-profile prompt). Prefer the smallest option that serves the owner.
 - Identify which later tasks a decision changes, and update their criteria before they start.
 
+Proposal on November 22, 2026, on `feat/AV-039-mapped-note-types` (documentation only, no code): the decisions are in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md) and summarised as [DEC-030](DECISIONS.md#dec-030--mapped-note-types-design). In short: receipt plus an `av-source::<card id>` note tag (used for recovery) for identity, no note-type edits; six field roles in a server-saved mapping; a fingerprint of kind, fields, and templates (not CSS); approval that covers the mapping and fingerprint; a separately served, script-free, network-blocked sandboxed preview; JSON import keyed by field names; cloze unsupported. The criteria of AV-051 through AV-057 below now name these decisions. A review found no critical issues; its fixes are applied: the preview is served as its own document (the app's content security policy would block inline styles in a `srcdoc` frame), recovery is by tag search only (`notes.create` has no operation handle), updates need only the receipt's note ID, and stale-mapping, first-field, and audio rules are defined. Awaiting the owner's acceptance.
+
 ### Proposed AV-051 — Note-type browser
 
-- List the connected collection's note types with their fields in order, card templates, and how many cards a note of each type creates. Show English Coach note types as built in.
-- Compute and show the structure fingerprint defined in AV-050.
+- List the connected collection's note types with their fields in order, card templates, and how many cards a note of each type creates.
+- Compute and show the structure fingerprint defined in AV-050 (kind, field names in order, template names and HTML; not CSS). Show cloze note types as unsupported and English Coach note types as built in; neither can be mapped. Show "up to N cards" per note, one per template.
 - Add the Note types navigation item, as AV-042 planned, only now that it has a working view.
 - Read only: no note, model, or media write. Anki being unavailable shows the existing status, not an empty list.
 
 ### Proposed AV-052 — Isolated template preview
 
 - Select a note type and one of its card templates as separate choices, and preview front and back with sample or entered field values.
-- Render inside the AV-050 isolation boundary. Template content cannot reach app commands, credentials, workspace data, or the network.
+- Render inside the AV-050 isolation boundary: the server substitutes values using the supported template subset and serves the page as its own document with a `sandbox` content security policy that blocks scripts and all network requests, shown in a `sandbox=""` frame. Confirm in a real browser that template CSS applies. Template content cannot reach app commands, credentials, workspace data, or the network. Show what the preview cannot display.
 - Test with malicious template content (scripts, event handlers, external resources, style escapes) and record what is blocked.
 - Read only.
 
 ### Proposed AV-053 — Field mapping editor
 
-- Let the user assign a role from AV-050 to each field, review the mapping, and save it. Field names alone never assign a role.
+- Let the user assign a role from AV-050 (`text`, `list`, `target`, `example`, `audio`, `ignored`) and the required flag to each field, review the mapping, and save it. Each `audio` field names one `target` or `example` source, and the first field must be a required managed field. Field names alone never assign a role. Saving a changed mapping creates a new mapping ID.
 - Bind each mapping to the collection, note-type identity, and structure fingerprint. When the fingerprint changes, mark the mapping stale and require remapping rather than applying it.
 - Mappings survive a restart and live in the server-owned workspace, not the browser.
 - Read only for Anki.
@@ -139,12 +141,12 @@ AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-05
 
 - Build field-editing controls from a saved mapping, preserving field order and empty optional values. Plain fields use plain editing; list and required behavior come only from the mapping.
 - Validate mapped cards with the generic profile and enforce exact-revision approval outside React; edits clear approval.
-- Create or import cards from the content source chosen in AV-050.
+- Import cards from JSON keyed by the mapping's field names, as chosen in AV-050. Saved cards record their profile and mapping ID (a workspace schema migration), and the content hash covers the mapping ID and fingerprint.
 - English Coach keeps its own profile, headings, and mandatory fields. Its tests stay green.
 
 ### Proposed AV-055 — Audio for mapped fields
 
-- Derive audio items from fields mapped as examples or vocabulary targets, and place clips in the fields mapped as audio destinations.
+- Derive audio items from fields mapped as examples or vocabulary targets, and place clips in the `audio` field that names that source, in entry order.
 - Reuse audio only on exact valid cache matches, as for English Coach.
 - Block delivery when a selected audio item has no destination mapping, with a reason next to the action.
 - Fake speech provider only in ordinary tests.
@@ -152,15 +154,39 @@ AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-05
 ### Proposed AV-056 — Create notes of a mapped type
 
 - Show the note type, the number of cards each note creates, and the destination deck before the explicit delivery confirmation.
-- Create one note per approved card with its intended templates, using the identity chosen in AV-050. Never multiply notes per card template.
-- Save per-item receipts and reconcile an ambiguous creation before any retry.
+- Create one note per approved card with its intended templates, using the identity chosen in AV-050: tag it `av-source::<card id>` and `anki-vocabulary`, say so in the confirmation, and never edit the note type. Never multiply notes per card template. Record the actual card IDs.
+- Save per-item receipts and reconcile an ambiguous creation before any retry: by tag search (`notes.create` returns no operation handle); act only on zero or one exact match. Receipts store the note and card IDs, note-type ID, mapping ID, fingerprint, and payload.
 - Verify on a disposable Anki profile; record fake and real Anki results separately.
 
 ### Proposed AV-057 — Update notes of a mapped type
 
-- Load delivered notes of a mapped type with their receipts, rechecking identity, note type, fingerprint, and current fields.
+- Load delivered notes of a mapped type with their receipts, rechecking the receipt's note ID and note type, a current mapping, and current fields. Leave `ignored` fields unchanged. A removed tag is reported as a warning, not silently re-added.
 - Detect edits made in Anki and block or show a conflict instead of overwriting them.
 - Update fields and audio placements in place. Never delete or recreate notes or cards, and keep scheduling unchanged.
+
+### Implementation evidence for AV-051 through AV-057
+
+Implemented on November 22, 2026 on `feat/AV-039-mapped-note-types` (uncommitted when recorded), on the owner's instruction to build AV-039 using the proposed DEC-030 design; AV-050 itself still awaits the owner's acceptance. Each task is ready for review, not Done.
+
+- **Checks run:** `npm run check` passed (typecheck, lint, format, 257 unit tests with function coverage 96.8%, both builds). `npm run test:e2e:web` passed 45 browser tests against fake Anki and fake speech, including new specs for the note-type browser, the sandboxed preview (template CSS applies; scripts, outside requests, and link navigation are blocked by the policy), mapping, mapped cards, mapped audio, sending, and updating. `npm run test:e2e` (Electron) was not run; no Electron code changed.
+- **Not run:** no real Anki or real speech provider was used. AnkiConnect's real responses for `noteTypes.get` on user note types, Anki's handling of an empty first field and its duplicate check, real tag search, and real `notes.update` on a mapped note remain unverified until AV-058 on the disposable profile. No independent peer review.
+- **AV-051:** `NoteTypeService` reads note types (read only) and computes the fingerprint; Note types view in the rail.
+- **AV-052:** `template-render.ts` implements the supported template subset; `NoteTypePreviewService` serves each side as its own document with the sandbox content security policy, shown in `iframe sandbox=""`. Malicious-content tests cover scripts, event handlers, external images and CSS, links, and refresh tags.
+- **AV-053:** `MappingService` saves `mappings.json`; identical saves keep the ID, changes get a new one, old ones stay. Saved mappings also record the template names (fixed by the fingerprint) so card previews need no extra lookup.
+- **AV-054:** mapped cards are stored in `mapped-cards.json` by `MappedCardStore`, not in `workspace.json`. This keeps English Coach cards and their schema untouched, so no workspace migration was needed; each mapped card records `profileVersion: "mapped-1"` and its mapping ID. Cards view switches between **English Coach cards** and **Mapped note type cards** instead of mixing both in one list. Approval enforces the current mapping, required fields, and a non-empty template front.
+- **AV-055:** `MappedAudioService` (`mapped-audio.json`) shares the audio cache, so only exact text-and-voice matches are reused; preflight plus confirmation and the free-allowance rule as for English Coach. A missing audio destination cannot occur, because the mapping rules require one source per audio field.
+- **AV-056:** `MappedDeliveryService` (`mapped-delivery.json`) creates one note per card with the `anki-vocabulary` and `av-source::<card id>` tags, records note and card IDs, and reconciles ambiguous creation by tag search (zero: create; one exact match: record; more: blocked).
+- **AV-057:** `MappedUpdateService` lists delivered mapped notes, detects Anki edits on managed fields, leaves ignored fields and removed tags alone, updates in place with `notes.update`, and settles a lost update reply by comparing the note with the pending update.
+
+### AV-058 evidence — real Anki on the disposable profile
+
+Run on November 22, 2026 on `feat/AV-039-mapped-note-types` (uncommitted), against the isolated collection opened with `npm run anki:test` (`.tools/anki-av004`, profile User 1, deck `AV004::4e77c223`). The script `.tools/av058-live.ts` (ignored by Git) drives the app's real services with the real AnkiConnect client, a fresh disposable data folder per run (`.tools/av058-live-<run id>/evidence.json`), and **fake speech only**; no real speech provider, owner workspace, or credential store was used. Each run creates its own note types, so runs never reuse earlier state. The final run passed 49 of 49 checks (runs `20549e03…` and `fb9dd113…`). Ready for the owner's review, not Done.
+
+- **Real Anki evidence (mapped note type with two templates, `AV058 Word + sentence <run>`):** real `noteTypes.get` parses every note type in the collection (13 before the runs, plus two per run; English Coach built in; Cloze and Image Occlusion not supported; the rest mappable); preview renders the real templates and CSS; Cloze and English Coach cannot be mapped; a mapping with an audio field that voices nothing, or with an unmanaged first field, is refused; the mapping is reused after a restart and an identical save keeps its ID. Import flags a missing required field; an edit clears approval; fake speech made each clip once and later reused the cache with no new call. Delivery created one note per card with two cards (one per template) in the chosen deck, both tags, sound tags with stored media, and an empty unmanaged field; real tag search finds exactly that note; sending again creates nothing. Anki rejects an empty first field (`validationFailed`). A lost `notes.create` reply left the card **Not sure it was sent**, and the resend adopted the note found by tag, with one note only. After a real review answer, an update changed only `Definition` in place: same note and card IDs, scheduling and review history identical, the unmanaged field kept, and the removed `av-source` tag not added back. A note edited in Anki shows **Edited in Anki**. After `noteTypes.editStructure` added a field, the mapping is out of date, approval is refused, delivered notes list as out of date, a remap saves a new version beside the old one, and cards move to it.
+- **English Coach on the same collection:** one card imported, approved, audio generated with fake speech, delivered with the built-in note type, and a repeat send was unchanged; the mapped notes were unaffected.
+- **Fixed from real Anki:** (1) `NoteTypeService.list` read every note type at once; real AnkiConnect refused connections past its small backlog (`ECONNREFUSED`), so the Note types view would show Anki as unavailable. It now reads them one at a time. (2) Anki refuses a second note of the same type with the same first field (`validationFailed`), and the app reported this as **Not sure it was sent**. It now drops the in-progress receipt and reports _Anki refused this note…_ as **Not sent**. Fake Anki now applies the same duplicate rule, with a unit test. [USER_MANUAL.md](USER_MANUAL.md) section 28 describes it (manual 1.3).
+- **Checks run after the fixes:** `npm run check` passed (258 unit tests, function coverage 96.8%).
+- **Not run:** malicious template content was created in real Anki and reached the same sandboxed preview documents, but script blocking in a browser was verified only by the existing fake-Anki browser test, not in a browser against real Anki. `npm run test:e2e:web` was not rerun after these fixes, and no new browser tests were written (owner's instruction of November 22, 2026). `npm run test:e2e` (Electron) was not run. No real speech, no linguistic review, and no independent peer review. The web UI was not clicked through against real Anki; the run exercised the same server services the routes call.
 
 ### Proposed AV-058 — Mapped note-type acceptance
 

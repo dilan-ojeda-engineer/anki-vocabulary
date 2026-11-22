@@ -1,0 +1,321 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import {
+  mappedCardLabel,
+  mappedWorkspaceSchema,
+  readMappedFields,
+} from '../../src/shared/mapped-cards';
+import {
+  ankiFieldValues,
+  mappedContentHash,
+} from '../../src/server/mapped-anki';
+import { MappedCardStore } from '../../src/server/mapped-card-store';
+import { startApi } from '../helpers/api-server';
+import {
+  mappedSetup,
+  wordSentenceFields,
+  wordSentenceJson,
+} from '../helpers/mapped-fixtures';
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+async function setup() {
+  const world = await mappedSetup();
+  cleanups.push(world.cleanup);
+  return world;
+}
+
+async function importTwo(world: Awaited<ReturnType<typeof setup>>) {
+  return world.cards.add(
+    { mappingId: world.mapping.id, text: wordSentenceJson },
+    [1, 2],
+  );
+}
+
+it('reads JSON keyed by field names and reports each problem per entry', async () => {
+  const world = await setup();
+  const preview = await world.cards.previewImport({
+    mappingId: world.mapping.id,
+    text: wordSentenceJson,
+  });
+  expect(preview.entries.map((entry) => entry.issues)).toEqual([
+    [],
+    [],
+    [{ path: '', message: 'Definition is required but empty.' }],
+    [
+      {
+        path: '',
+        message: '“Word audio” is filled in by the app. Remove it.',
+      },
+    ],
+  ]);
+  // Entries are trimmed and blank lines dropped; empty optional fields stay.
+  expect(preview.entries[0]!.fields).toEqual({
+    Word: 'resilient',
+    Definition: 'able to recover quickly',
+    Sentence: ['She stayed resilient.', 'Towns can be resilient.'],
+  });
+  expect(
+    readMappedFields(world.mapping, { Word: 'x', Extra: 'y', Notes: 'z' })
+      .issues,
+  ).toEqual([
+    '“Extra” is not a field of this note type.',
+    '“Notes” is not managed by the app. Remove it.',
+  ]);
+  expect(readMappedFields(world.mapping, { Sentence: 'one' }).issues).toEqual([
+    '“Sentence” must be a list of text entries.',
+  ]);
+  const invalid = await world.cards.previewImport({
+    mappingId: world.mapping.id,
+    text: '{',
+  });
+  expect(invalid.entries[0]!.issues[0]!.message).toBe(
+    'The text is not valid JSON.',
+  );
+});
+
+it('saves only valid entries with their profile and mapping, and survives a restart', async () => {
+  const world = await setup();
+  await expect(
+    world.cards.add(
+      { mappingId: world.mapping.id, text: wordSentenceJson },
+      [1, 3],
+    ),
+  ).rejects.toThrow('Only valid entries can be saved.');
+  const saved = await importTwo(world);
+  expect(saved.cards).toHaveLength(2);
+  const card = saved.cards[0]!;
+  expect(card).toMatchObject({
+    profileVersion: 'mapped-1',
+    mappingId: world.mapping.id,
+    revision: 1,
+    approval: null,
+  });
+  expect(mappedCardLabel(world.mapping, card.fields)).toBe('resilient');
+  const restarted = new MappedCardStore(world.directory, world.mappings);
+  expect((await restarted.read()).cards).toEqual(saved.cards);
+  // English Coach cards are untouched: they live in workspace.json.
+  await expect(
+    readFile(join(world.directory, 'workspace.json'), 'utf8'),
+  ).rejects.toThrow();
+});
+
+it('hashes the mapping ID, fingerprint, and every managed field including empty ones', async () => {
+  const world = await setup();
+  const fields = { Word: 'a', Definition: 'b', Sentence: [] };
+  const hash = mappedContentHash(world.mapping, fields);
+  expect(
+    mappedContentHash({ ...world.mapping, id: crypto.randomUUID() }, fields),
+  ).not.toBe(hash);
+  expect(
+    mappedContentHash(
+      { ...world.mapping, fingerprint: 'f'.repeat(64) },
+      fields,
+    ),
+  ).not.toBe(hash);
+  expect(
+    mappedContentHash(world.mapping, { ...fields, Sentence: ['c'] }),
+  ).not.toBe(hash);
+  expect(
+    ankiFieldValues(
+      world.mapping,
+      { ...fields, Sentence: ['<x>', 'y'] },
+      { 'Word audio': '[sound:a.mp3]' },
+    ),
+  ).toEqual({
+    Word: 'a',
+    Definition: 'b',
+    Sentence: '&lt;x&gt;<br>y',
+    'Word audio': '[sound:a.mp3]',
+    'Sentence audio': '',
+    Notes: '',
+  });
+});
+
+it('approves the exact revision outside the browser, and an edit clears approval', async () => {
+  const world = await setup();
+  const card = (await importTwo(world)).cards[0]!;
+  const ref = {
+    expectedRevision: card.revision,
+    expectedContentHash: card.contentHash,
+  };
+  await expect(
+    world.cards.approve(card.id, {
+      ...ref,
+      expectedContentHash: 'a'.repeat(64),
+    }),
+  ).rejects.toMatchObject({ code: 'stale' });
+  const approved = (await world.cards.approve(card.id, ref)).cards[0]!;
+  expect(approved.approval).toMatchObject({
+    revision: 1,
+    contentHash: card.contentHash,
+  });
+
+  const unchanged = await world.cards.update(card.id, {
+    expectedRevision: 1,
+    fields: card.fields,
+    included: true,
+  });
+  expect(unchanged.cards[0]!.approval).not.toBeNull();
+  const edited = (
+    await world.cards.update(card.id, {
+      expectedRevision: 1,
+      fields: { ...card.fields, Definition: 'changed' },
+      included: true,
+    })
+  ).cards[0]!;
+  expect(edited).toMatchObject({ revision: 2, approval: null });
+  await expect(
+    world.cards.withApprovedCard(
+      card.id,
+      { revision: 2, contentHash: edited.contentHash },
+      () => 'ran',
+    ),
+  ).rejects.toThrow('Card requires approval of its current revision.');
+
+  // An empty required field blocks approval with the reason.
+  const emptied = (
+    await world.cards.update(card.id, {
+      expectedRevision: 2,
+      fields: { ...card.fields, Definition: '' },
+      included: true,
+    })
+  ).cards[0]!;
+  await expect(
+    world.cards.approve(card.id, {
+      expectedRevision: 3,
+      expectedContentHash: emptied.contentHash,
+    }),
+  ).rejects.toThrow('Definition is required but empty.');
+});
+
+it('refuses approval when no template front would have content', async () => {
+  const world = await setup();
+  const model = world.state.models[0]!;
+  // Both fronts now depend only on Definition, which is optional here.
+  const templates = model.templates as { questionHtml: string }[];
+  templates[0]!.questionHtml = '{{Definition}}';
+  templates[1]!.questionHtml = '{{#Definition}}{{Definition}}{{/Definition}}';
+  const fingerprint = (await world.noteTypes.list()).noteTypes[0]!.fingerprint;
+  const mapping = await world.mappings.save({
+    noteTypeId: world.noteTypeId,
+    fingerprint,
+    fields: wordSentenceFields.map((field) =>
+      field.name === 'Definition' ? { ...field, required: false } : field,
+    ),
+  });
+  const saved = await world.cards.add(
+    { mappingId: mapping.id, text: JSON.stringify([{ Word: 'w' }]) },
+    [1],
+  );
+  const card = saved.cards[0]!;
+  await expect(
+    world.cards.approve(card.id, {
+      expectedRevision: 1,
+      expectedContentHash: card.contentHash,
+    }),
+  ).rejects.toThrow('Anki would make no card');
+});
+
+it('blocks a stale mapping, then moves prepared cards to the new one with approval cleared', async () => {
+  const world = await setup();
+  const card = (await importTwo(world)).cards[0]!;
+  await world.cards.approve(card.id, {
+    expectedRevision: 1,
+    expectedContentHash: card.contentHash,
+  });
+  const model = world.state.models[0]!;
+  model.fields = [...(model.fields as object[]), { name: 'Picture' }];
+  await expect(
+    world.cards.withApprovedCard(
+      card.id,
+      { revision: 1, contentHash: card.contentHash },
+      () => 'ran',
+    ),
+  ).rejects.toMatchObject({ code: 'note-type-changed' });
+  await expect(
+    world.cards.previewImport({
+      mappingId: world.mapping.id,
+      text: wordSentenceJson,
+    }),
+  ).rejects.toMatchObject({ code: 'note-type-changed' });
+
+  const fingerprint = (await world.noteTypes.list()).noteTypes[0]!.fingerprint;
+  const next = await world.mappings.save({
+    noteTypeId: world.noteTypeId,
+    fingerprint,
+    fields: [
+      ...wordSentenceFields,
+      { name: 'Picture', role: 'text', required: false },
+    ],
+  });
+  const moved = await world.cards.move(world.mapping.id, next.id);
+  expect(moved.cards[0]).toMatchObject({
+    mappingId: next.id,
+    revision: 2,
+    approval: null,
+    fields: { ...card.fields, Picture: '' },
+  });
+  await expect(world.cards.move(next.id, next.id)).rejects.toThrow(
+    'newer mapping',
+  );
+});
+
+it('fails closed when a saved card was changed by hand', async () => {
+  const world = await setup();
+  await importTwo(world);
+  const path = join(world.directory, 'mapped-cards.json');
+  const file = mappedWorkspaceSchema.parse(
+    JSON.parse(await readFile(path, 'utf8')),
+  );
+  file.cards[0]!.fields.Word = 'tampered';
+  await writeFile(path, JSON.stringify(file));
+  await expect(world.cards.read()).rejects.toThrow('content hash');
+});
+
+it('serves mapped cards over HTTP with token checks, refusal messages, and a card preview', async () => {
+  const world = await setup();
+  const api = await startApi({
+    noteTypes: {
+      noteTypes: world.noteTypes,
+      preview: world.preview,
+      mappings: world.mappings,
+    },
+    mappedCards: {
+      cards: world.cards,
+      mappings: world.mappings,
+      preview: world.preview,
+    },
+  });
+  cleanups.push(api.stop);
+  const body = { mappingId: world.mapping.id, text: wordSentenceJson };
+  expect(
+    (await api.send('/api/mapped-cards/import/preview', body, 'POST', false))
+      .status,
+  ).toBe(403);
+  const saved = await api.send('/api/mapped-cards/import/save', {
+    ...body,
+    selected: [1],
+  });
+  expect(saved.status).toBe(200);
+  const card = mappedWorkspaceSchema.parse(await saved.json()).cards[0]!;
+  const refused = await api.send(
+    `/api/mapped-cards/${card.id}`,
+    { expectedRevision: 1, fields: { Nope: 'x' }, included: true },
+    'PATCH',
+  );
+  expect(await refused.json()).toEqual({
+    error: 'mapping-blocked',
+    message: '“Nope” is not a field of this note type.',
+  });
+  const preview = await api.send(`/api/mapped-cards/${card.id}/preview`, {
+    templateIndex: 0,
+  });
+  const { frontUrl } = (await preview.json()) as { frontUrl: string };
+  expect(await (await api.get(frontUrl)).text()).toContain('resilient');
+  expect((await api.get('/api/mapped-cards')).status).toBe(200);
+});

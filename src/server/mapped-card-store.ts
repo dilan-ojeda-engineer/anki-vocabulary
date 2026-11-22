@@ -1,0 +1,350 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import {
+  managedFields,
+  mappedWorkspaceSchema,
+  missingRequired,
+  readMappedFields,
+} from '../shared/mapped-cards';
+import type {
+  MappedCard,
+  MappedCardUpdate,
+  MappedFields,
+  MappedImportRequest,
+  MappedWorkspace,
+} from '../shared/mapped-cards';
+import type { ImportPreview } from '../shared/card-import';
+import type { Mapping } from '../shared/mappings';
+import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
+import { ankiFieldValues, makesACard, mappedContentHash } from './mapped-anki';
+import type { MappingService } from './mapping-service';
+import type { NoteTypeDetail } from './note-type-service';
+
+export class MappedCardError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'blocked' | 'stale' | 'not-found' = 'blocked',
+  ) {
+    super(message);
+    this.name = 'MappedCardError';
+  }
+}
+
+export type ApprovedMappedCard = {
+  card: MappedCard;
+  mapping: Mapping;
+  noteType: NoteTypeDetail;
+};
+
+const empty: MappedWorkspace = { version: 1, cards: [] };
+
+/** The card's values converted to another mapping's fields, by field name. */
+function carryOver(target: Mapping, fields: MappedFields): MappedFields {
+  return Object.fromEntries(
+    managedFields(target).map((field) => {
+      const value = fields[field.name];
+      const list = field.role === 'list' || field.role === 'example';
+      if (value === undefined) return [field.name, list ? [] : ''];
+      if (list) return [field.name, Array.isArray(value) ? value : [value]];
+      return [field.name, Array.isArray(value) ? value.join('\n') : value];
+    }),
+  );
+}
+
+/**
+ * Cards of mapped note types (mapped-cards.json), kept apart from English
+ * Coach cards. The approval authority for them: approval covers the exact
+ * revision, mapping, and fingerprint, and any edit clears it.
+ */
+export class MappedCardStore {
+  private readonly queue = new SerialQueue();
+  private readonly path: string;
+
+  constructor(
+    directory: string,
+    private readonly mappings: MappingService,
+  ) {
+    this.path = join(directory, 'mapped-cards.json');
+  }
+
+  /** Reads and verifies every card; a mismatch fails closed. */
+  async read(): Promise<MappedWorkspace> {
+    const workspace = await readJsonFile(
+      this.path,
+      mappedWorkspaceSchema,
+      empty,
+    );
+    const { mappings } = await this.mappings.list();
+    const ids = new Set<string>();
+    for (const card of workspace.cards) {
+      const mapping = mappings.find((item) => item.id === card.mappingId);
+      if (!mapping) throw new Error('Saved card points at a missing mapping.');
+      if (card.contentHash !== mappedContentHash(mapping, card.fields))
+        throw new Error('Saved card content hash does not match.');
+      if (
+        card.approval &&
+        (card.approval.revision !== card.revision ||
+          card.approval.contentHash !== card.contentHash ||
+          !card.included)
+      )
+        throw new Error('Saved card approval does not match its revision.');
+      if (ids.has(card.id)) throw new Error('Duplicate saved card identity.');
+      ids.add(card.id);
+    }
+    return workspace;
+  }
+
+  /** Checks JSON keyed by field names against a current mapping. Writes nothing. */
+  async previewImport(input: MappedImportRequest): Promise<ImportPreview> {
+    const { mapping } = await this.mappings.requireCurrent(input.mappingId);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(input.text);
+    } catch {
+      return {
+        entries: [
+          {
+            index: 1,
+            originalText: input.text,
+            fields: null,
+            issues: [{ path: '', message: 'The text is not valid JSON.' }],
+          },
+        ],
+      };
+    }
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    return {
+      entries: items.map((item, at) => {
+        const read = readMappedFields(mapping, item);
+        const issues = read.fields
+          ? missingRequired(mapping, read.fields)
+          : read.issues;
+        return {
+          index: at + 1,
+          originalText: JSON.stringify(item, null, 2),
+          fields: issues.length ? null : read.fields,
+          issues: issues.map((message) => ({ path: '', message })),
+        };
+      }),
+    };
+  }
+
+  async add(
+    input: MappedImportRequest,
+    selected: readonly number[],
+  ): Promise<MappedWorkspace> {
+    const preview = await this.previewImport(input);
+    const { mapping } = await this.mappings.requireCurrent(input.mappingId);
+    const chosen = new Set(selected);
+    const added = preview.entries.filter((entry) => chosen.has(entry.index));
+    if (
+      chosen.size !== selected.length ||
+      added.length !== selected.length ||
+      added.some((entry) => !entry.fields)
+    )
+      throw new MappedCardError('Only valid entries can be saved.');
+    return this.change((cards) => {
+      const now = new Date().toISOString();
+      return [
+        ...cards,
+        ...added.map((entry) => {
+          const fields = entry.fields as MappedFields;
+          return {
+            id: randomUUID(),
+            profileVersion: 'mapped-1' as const,
+            mappingId: mapping.id,
+            originalText: entry.originalText,
+            fields,
+            included: true,
+            revision: 1,
+            contentHash: mappedContentHash(mapping, fields),
+            approval: null,
+            audioSelection: null,
+            importedAt: now,
+          };
+        }),
+      ];
+    });
+  }
+
+  /** Saves edits as a new revision; any content change clears approval. */
+  async update(id: string, input: MappedCardUpdate): Promise<MappedWorkspace> {
+    const mapping = await this.cardMapping(id);
+    const read = readMappedFields(mapping, input.fields);
+    if (!read.fields) throw new MappedCardError(read.issues.join(' '));
+    const fields = read.fields;
+    return this.changeCard(id, input.expectedRevision, (card) => {
+      if (
+        JSON.stringify(fields) === JSON.stringify(card.fields) &&
+        input.included === card.included
+      )
+        return card;
+      return {
+        ...card,
+        fields,
+        included: input.included,
+        revision: card.revision + 1,
+        contentHash: mappedContentHash(mapping, fields),
+        approval: null,
+        audioSelection: null,
+      };
+    });
+  }
+
+  /**
+   * Approves the exact revision, only with a current mapping, no empty
+   * required field, and at least one template front that has content.
+   */
+  async approve(
+    id: string,
+    input: { expectedRevision: number; expectedContentHash: string },
+  ): Promise<MappedWorkspace> {
+    const mapping = await this.cardMapping(id);
+    const { noteType } = await this.mappings.requireCurrent(mapping.id);
+    return this.changeCard(id, input.expectedRevision, (card) => {
+      if (card.contentHash !== input.expectedContentHash)
+        throw new MappedCardError('Stale card revision.', 'stale');
+      if (!card.included)
+        throw new MappedCardError('Excluded cards cannot be approved.');
+      const missing = missingRequired(mapping, card.fields);
+      if (missing.length) throw new MappedCardError(missing.join(' '));
+      if (!makesACard(noteType, ankiFieldValues(mapping, card.fields)))
+        throw new MappedCardError(
+          'No card template front has content with these values, so Anki would make no card.',
+        );
+      if (card.approval) return card;
+      return {
+        ...card,
+        approval: {
+          revision: card.revision,
+          contentHash: card.contentHash,
+          approvedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }
+
+  /**
+   * Runs work for an approved card whose revision and hash are as expected
+   * and whose mapping is current. Audio and delivery run inside this.
+   */
+  async withApprovedCard<T>(
+    id: string,
+    expected: { revision: number; contentHash: string },
+    action: (approved: ApprovedMappedCard) => Promise<T> | T,
+  ): Promise<T> {
+    return this.queue.run(async () => {
+      const card = await this.find(id);
+      if (
+        card.revision !== expected.revision ||
+        card.contentHash !== expected.contentHash
+      )
+        throw new MappedCardError('Stale card revision.', 'stale');
+      const { mapping, noteType } = await this.mappings.requireCurrent(
+        card.mappingId,
+      );
+      if (
+        !card.included ||
+        card.approval?.revision !== card.revision ||
+        card.approval.contentHash !== card.contentHash ||
+        card.contentHash !== mappedContentHash(mapping, card.fields)
+      )
+        throw new MappedCardError(
+          'Card requires approval of its current revision.',
+        );
+      return action({ card, mapping, noteType });
+    });
+  }
+
+  /** Moves cards from a stale mapping to the note type's new one; approval is cleared. */
+  async move(fromMappingId: string, toMappingId: string) {
+    const from = await this.mappings.get(fromMappingId);
+    const { mapping: to } = await this.mappings.requireCurrent(toMappingId);
+    if (
+      from.id === to.id ||
+      from.ankiProfile !== to.ankiProfile ||
+      from.noteTypeId !== to.noteTypeId
+    )
+      throw new MappedCardError(
+        'Cards can only move to a newer mapping of the same note type.',
+      );
+    return this.change((cards) =>
+      cards.map((card) => {
+        if (card.mappingId !== from.id) return card;
+        const fields = carryOver(to, card.fields);
+        return {
+          ...card,
+          mappingId: to.id,
+          fields,
+          revision: card.revision + 1,
+          contentHash: mappedContentHash(to, fields),
+          approval: null,
+          audioSelection: null,
+        };
+      }),
+    );
+  }
+
+  /** Saves a new audio selection, bound to the approved revision. */
+  async saveAudioSelection(
+    id: string,
+    expected: { revision: number; contentHash: string },
+    placementIds: readonly string[],
+  ): Promise<MappedWorkspace> {
+    return this.changeCard(id, expected.revision, (card) => {
+      if (card.contentHash !== expected.contentHash)
+        throw new MappedCardError('Stale card revision.', 'stale');
+      return {
+        ...card,
+        audioSelection: {
+          revision: card.revision,
+          contentHash: card.contentHash,
+          placementIds: [...placementIds],
+        },
+      };
+    });
+  }
+
+  async card(id: string): Promise<{ card: MappedCard; mapping: Mapping }> {
+    const card = await this.find(id);
+    return { card, mapping: await this.mappings.get(card.mappingId) };
+  }
+
+  private async find(id: string): Promise<MappedCard> {
+    const card = (await this.read()).cards.find((item) => item.id === id);
+    if (!card) throw new MappedCardError('Card not found.', 'not-found');
+    return card;
+  }
+
+  private async cardMapping(id: string): Promise<Mapping> {
+    return (await this.card(id)).mapping;
+  }
+
+  private async changeCard(
+    id: string,
+    expectedRevision: number,
+    edit: (card: MappedCard) => MappedCard,
+  ): Promise<MappedWorkspace> {
+    return this.change((cards) => {
+      const card = cards.find((item) => item.id === id);
+      if (!card) throw new MappedCardError('Card not found.', 'not-found');
+      if (card.revision !== expectedRevision)
+        throw new MappedCardError('Stale card revision.', 'stale');
+      return cards.map((item) => (item.id === id ? edit(item) : item));
+    });
+  }
+
+  private async change(
+    edit: (cards: MappedCard[]) => MappedCard[],
+  ): Promise<MappedWorkspace> {
+    return this.queue.run(async () => {
+      const current = await this.read();
+      const cards = edit(current.cards);
+      if (cards.every((card, index) => card === current.cards[index]))
+        if (cards.length === current.cards.length) return current;
+      const next = mappedWorkspaceSchema.parse({ version: 1, cards });
+      await writeJsonFile(this.path, next);
+      return next;
+    });
+  }
+}

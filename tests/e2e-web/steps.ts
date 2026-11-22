@@ -127,7 +127,7 @@ export async function deliverOneCard(page: Page) {
 /** Opens a view from the main navigation rail. */
 export async function openView(
   page: Page,
-  name: 'Cards' | 'In Anki' | 'Settings',
+  name: 'Cards' | 'Note types' | 'In Anki' | 'Settings',
 ) {
   await page
     .getByRole('navigation', { name: 'Main' })

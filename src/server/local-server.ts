@@ -12,6 +12,14 @@ import { readAnkiStatus } from './anki-status';
 import type { AnkiConnectClient } from '../integrations/anki/client';
 import { DeliveryService } from './delivery-service';
 import { NoteUpdateService } from './note-update-service';
+import { NoteTypeService } from './note-type-service';
+import { NoteTypePreviewService } from './note-type-preview';
+import { MappingService } from './mapping-service';
+import { MappedCardStore } from './mapped-card-store';
+import { MappedAudioService } from './mapped-audio-service';
+import { mappedAudioRoutes } from './mapped-audio-routes';
+import { MappedDeliveryService } from './mapped-delivery-service';
+import { MappedUpdateService } from './mapped-update-service';
 import { createApiHandler } from './http';
 import { WorkspaceStore } from './workspace';
 import { AudioService } from './audio-service';
@@ -64,6 +72,24 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     audio,
     anki,
   );
+  const noteTypes = new NoteTypeService(anki);
+  const preview = new NoteTypePreviewService(noteTypes);
+  const mappings = new MappingService(dataDirectory, noteTypes);
+  const mappedCards = new MappedCardStore(dataDirectory, mappings);
+  const mappedAudio = new MappedAudioService(
+    resolve(dataDirectory, 'audio'),
+    mappedCards,
+    {
+      provider: () => speechSettings.provider(),
+      readAllowance: () => speechSettings.readAllowance(),
+    },
+  );
+  const mappedDelivery = new MappedDeliveryService(
+    resolve(dataDirectory, 'delivery'),
+    mappedCards,
+    mappedAudio,
+    anki,
+  );
   // Filled once the port is known; requests cannot arrive before that.
   const expectedHosts = new Set<string>();
   const expectedOrigins = new Set<string>();
@@ -76,6 +102,23 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     speechSettings,
     delivery,
     notes,
+    noteTypes: { noteTypes, preview, mappings },
+    mappedCards: {
+      cards: mappedCards,
+      mappings,
+      preview,
+      extra: mappedAudioRoutes(mappedAudio, (work) =>
+        speechSettings.withCredentials(work),
+      ),
+      media: (key) => mappedAudio.media(key),
+      delivery: mappedDelivery,
+      updates: new MappedUpdateService(
+        mappedCards,
+        mappings,
+        mappedDelivery,
+        anki,
+      ),
+    },
     sessionToken: randomUUID(),
     info: {
       version: await readAppVersion(),

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
   ImportPreview,
   ImportRequest,
@@ -74,7 +75,10 @@ function formatForFile(name: string): ImportRequest['format'] {
 export function ImportCards({
   open,
   onSaved,
+  cardType,
 }: {
+  /** The card type choice, shown under the heading. */
+  cardType?: ReactNode;
   /** Whether the panel is showing; an empty form picks up the current default format. */
   open: boolean;
   /** Receives the saved workspace and how many cards were added. */
@@ -179,6 +183,7 @@ export function ImportCards({
         Prepare cards while Anki is closed. Preview each card before saving it
         locally.
       </p>
+      {cardType}
       <label>
         Input format
         <select
@@ -252,13 +257,18 @@ export function ImportCards({
   );
 }
 
-function ImportPreviewList({
+/** Each detected entry with its problems; valid ones can be selected and saved. */
+export function ImportPreviewList({
   preview,
   selected,
   onSelect,
   working,
   onSave,
+  labelOf = (fields) =>
+    typeof fields.target === 'string' ? fields.target : 'Needs attention',
 }: {
+  /** The name shown for a valid entry. */
+  labelOf?: (fields: Record<string, unknown>) => string;
   preview: ImportPreview;
   selected: number[];
   onSelect: (update: (prior: number[]) => number[]) => void;
@@ -284,9 +294,7 @@ function ImportPreviewList({
               }
             />{' '}
             Card {entry.index}:{' '}
-            {typeof entry.fields?.target === 'string'
-              ? entry.fields.target
-              : 'Needs attention'}
+            {entry.fields ? labelOf(entry.fields) : 'Needs attention'}
           </label>
           {entry.issues.map((issue, index) => (
             <p key={index} className="issue">

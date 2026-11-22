@@ -1,8 +1,8 @@
 # Local web architecture
 
-**Version:** 0.1
+**Version:** 0.2
 
-**Date:** November 15, 2026
+**Date:** November 22, 2026
 
 **Status:** Describes the local web app as built through AV-036. The layer rules below are enforced by `eslint.config.js`. [PROJECT.md](PROJECT.md) §4 describes the earlier Electron design; the `src/main`, `src/preload`, and `src/renderer` folders belong to that shell.
 
@@ -35,7 +35,7 @@ flowchart LR
 
 1. A component calls a function in `src/web/src/api.ts`. Components never call `fetch` directly.
 2. `src/server/http.ts` rejects unexpected hosts and origins, requires the session token for mutations, and validates every request body with a schema from `src/shared`.
-3. A service performs the work: `WorkspaceStore`, `AudioService`, `DeliveryService`, `NoteUpdateService`, or `SpeechSettingsService`.
+3. A service performs the work: `WorkspaceStore`, `AudioService`, `DeliveryService`, `NoteUpdateService`, or `SpeechSettingsService` for English Coach; `NoteTypeService`, `NoteTypePreviewService`, `MappingService`, `MappedCardStore`, `MappedAudioService`, `MappedDeliveryService`, and `MappedUpdateService` for mapped note types. Their routes live in `note-type-routes.ts` and `mapped-card-routes.ts`, called from `http.ts`.
 4. Services persist to the local data folder (atomic writes) or call AnkiConnect and the speech provider.
 5. The browser validates the response with the same shared schema.
 
@@ -52,11 +52,11 @@ flowchart LR
 
 | Change                         | Location                                                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| New screen or UI part          | A component in `src/web/src`, placed in one of the views in `App.tsx` (Cards, In Anki, Settings). Data comes only through `api.ts`. |
+| New screen or UI part          | A component in `src/web/src`, placed in one of the views in `App.tsx` (Cards, Note types, In Anki, Settings). Data comes only through `api.ts`. |
 | New command or query           | Schema in `src/shared`, route in `src/server/http.ts`, method on the owning service, client function in `api.ts`, unit tests. |
 | New business rule              | The owning server service. Use a pure function in `src/shared` only when both sides need it.                                    |
 | New external system            | An adapter behind an interface (Anki clients in `src/integrations`, speech adapters in `src/server`) plus a fake for tests.    |
-| New note type or profile       | `src/profiles`; arbitrary note types wait for AV-039.                                                                           |
+| New note type or profile       | `src/profiles` for app-owned profiles; user note types are mapped at run time (design in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)). |
 | Change to a layer rule         | A decision entry in [DECISIONS.md](DECISIONS.md), then `eslint.config.js` and this document.                                    |
 
 ## Enforced checks

@@ -30,6 +30,9 @@ test('the rail switches views by keyboard and marks the current one', async ({
 
   await cards.focus();
   await page.keyboard.press('Tab');
+  const noteTypes = rail(page).getByRole('button', { name: 'Note types' });
+  await expect(noteTypes).toBeFocused();
+  await page.keyboard.press('Tab');
   const inAnki = rail(page).getByRole('button', { name: 'In Anki' });
   await expect(inAnki).toBeFocused();
   await page.keyboard.press('Enter');

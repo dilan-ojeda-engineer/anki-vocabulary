@@ -83,7 +83,9 @@ function CardsSettings() {
       </p>
       <dl className="settings-facts">
         <dt>Note type</dt>
-        <dd>English Coach (the only supported note type)</dd>
+        <dd>
+          English Coach (built in), plus any note type you map in Note types
+        </dd>
       </dl>
       <p>
         There is no default destination deck. Choose the deck in the header each

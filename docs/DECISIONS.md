@@ -1,7 +1,7 @@
 # Decision register
 
-**Version:** 0.2  
-**Date:** October 11, 2026
+**Version:** 0.3  
+**Date:** November 22, 2026
 
 Record meaningful product/architecture choices with their status, reason, alternatives, and evidence. `Confirmed requirement` comes from user decisions; `Proposed` is a recommendation; `Pending` still needs a decision or experiment. A confirmed requirement does not establish that its implementation works.
 
@@ -95,6 +95,12 @@ On November 15, 2026, the owner asked for architecture and code-quality guardrai
 - A unit-test coverage floor for `src/server` and `src/shared` (statements 85%, branches 78%, functions 95%, lines 86%), set just below the measured level.
 
 Alternatives considered: documentation and review alone (easy to skip), or failing on all existing files (would force unrelated refactoring now). Change a rule, a limit, or the floor only through a new decision entry here, then update `eslint.config.js`, `vitest.config.ts`, and ARCHITECTURE.md together. Revisit the limits after AV-041–AV-046 split the large web components.
+
+### DEC-030 — Mapped note types design
+
+Status: Proposed by AV-050 on November 22, 2026; awaiting the owner's acceptance. AV-051 through AV-058 do not start until it is accepted.
+
+For note types the user owns (AV-039), the app identifies its notes by the delivery receipt plus one note tag, `av-source::<card id>`, and never edits the note type. Updates rely on the receipt's note ID; a lost creation response is recovered by tag search, because `notes.create` returns no operation handle. A receipt alone was rejected because it cannot recover a lost response safely, and an opt-in identity field was rejected because it edits a possibly shared note type. Each field gets one role (`text`, `list`, `target`, `example`, `audio`, or `ignored`) in a server-saved mapping, bound to the Anki profile, note-type ID, and a structure fingerprint of kind, fields, and templates (not CSS); a changed fingerprint makes the mapping stale. Approval covers the mapping ID and fingerprint as well as the field values. Previews are rendered by the server from a subset of Anki template syntax and served as a separate sandboxed, script-free, network-blocked document. Content comes from JSON import keyed by field names. Cloze note types are unsupported. Full detail, alternatives, and the effect on each later task: [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md).
 
 ## Lightweight architecture decision format
 

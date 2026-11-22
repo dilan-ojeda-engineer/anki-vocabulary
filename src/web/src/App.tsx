@@ -8,6 +8,12 @@ import { DeliveryReceipts } from './DeliveryReceipts';
 import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
+import { NoteTypesView } from './NoteTypesView';
+import { CardsModeSwitch } from './CardsModeSwitch';
+import type { CardsMode } from './CardsModeSwitch';
+import { MappedCardWorkspace } from './MappedCardWorkspace';
+import { useMappedCards } from './useMappedCards';
+import { MappedNotesPanel } from './MappedNotesPanel';
 import { viewLabels } from './views';
 import type { View } from './views';
 import { SettingsView } from './SettingsView';
@@ -90,6 +96,8 @@ export function App() {
     focusId: string | null;
   }>({ view: 'cards', focusId: null });
   const view = navigation.view;
+  const mapped = useMappedCards();
+  const [cardsMode, setCardsMode] = useState<CardsMode>('english-coach');
 
   const refresh = useCallback(async () => {
     if (updateNavigationBlocked) return;
@@ -204,6 +212,17 @@ export function App() {
             tone: 'success',
             text: `Saved ${count} card(s). They are in the list as To review; approve each one to unlock audio.`,
           });
+          setCardsMode('english-coach');
+        }}
+        mappings={mapped.mappings}
+        onMappedSaved={(saved, count) => {
+          mapped.setWorkspace(saved);
+          setImportOpen(false);
+          setImportNotice({
+            tone: 'success',
+            text: `Saved ${count} mapped card(s). They are in the list as To review; approve each one.`,
+          });
+          setCardsMode('mapped');
         }}
       />
       <div className="app-body">
@@ -225,6 +244,12 @@ export function App() {
                 failed={workspaceError}
                 onRetry={() => void retryWorkspace()}
               />
+              <CardsModeSwitch
+                available={mapped.available}
+                mode={cardsMode}
+                onMode={setCardsMode}
+                blocked={cardDirty}
+              />
               {noteOpenForUpdate ? (
                 <p className="status">
                   A delivered note is open for updating in In Anki. Finish or
@@ -233,7 +258,10 @@ export function App() {
               ) : null}
             </div>
             {workspace ? (
-              <>
+              <div
+                className="workspace-frame mode-frame"
+                hidden={cardsMode === 'mapped'}
+              >
                 {/* Stays mounted while a note is open, so a running batch or send continues. */}
                 <div className="workspace-frame" hidden={noteOpenForUpdate}>
                   <CardWorkspace
@@ -248,8 +276,26 @@ export function App() {
                     ankiConnected={ankiConnected}
                   />
                 </div>
-              </>
+              </div>
             ) : null}
+            <MappedCardWorkspace
+              shown={cardsMode === 'mapped'}
+              workspace={mapped.workspace}
+              mappings={mapped.mappings}
+              onChange={mapped.setWorkspace}
+              onDirtyChange={setCardDirty}
+              dirty={cardDirty}
+              deckId={deckId}
+              ankiConnected={ankiConnected}
+            />
+          </div>
+
+          <div className="view" hidden={view !== 'noteTypes'}>
+            <NoteTypesView
+              active={view === 'noteTypes'}
+              ankiConnected={ankiConnected}
+              onMappingsChanged={() => void mapped.reload()}
+            />
           </div>
 
           <div className="view" hidden={view !== 'anki'}>
@@ -270,6 +316,10 @@ export function App() {
             ) : (
               <p>Loading workspace…</p>
             )}
+            <MappedNotesPanel
+              available={mapped.available}
+              ankiConnected={ankiConnected}
+            />
             <DeliveryReceipts active={view === 'anki'} />
           </div>
 
