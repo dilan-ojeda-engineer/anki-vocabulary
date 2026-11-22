@@ -1,8 +1,8 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.0
+**Manual version:** 1.1
 
-**Date:** November 21, 2026
+**Date:** November 22, 2026
 
 **Application version:** `0.1.0-dev.0` (local web app)
 
@@ -479,7 +479,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 ### 22. Current limits
 
 - Only the English Coach note type is supported. Choosing other note types and mapping their fields is planned (AV-039).
-- Notes sent with the older layout are not converted to the new layout yet (AV-038).
+- Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).
 - The app doesn't generate card text; you import cards you prepared.
 

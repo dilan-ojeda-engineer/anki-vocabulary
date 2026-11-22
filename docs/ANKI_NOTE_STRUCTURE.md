@@ -4,7 +4,7 @@
 
 **Scope:** Review of AV-034 storage fields against the agreed English Coach content structure.
 
-**Status:** This review describes layout v1 (AV-034). AV-037 adds the smaller [layout v2](#layout-v2-av-037) for new notes on November 16, 2026. Migrating existing notes is AV-038 and is not implemented.
+**Status:** This review describes layout v1 (AV-034). AV-037 adds the smaller [layout v2](#layout-v2-av-037) for new notes on November 16, 2026. Migrating existing notes was planned as AV-038, which the owner discarded on November 22, 2026; existing v1 notes stay on layout v1.
 
 ## Learning content and Anki fields
 

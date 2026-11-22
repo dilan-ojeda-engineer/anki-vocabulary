@@ -1,10 +1,10 @@
 # Development backlog
 
-**Version:** 0.5
+**Version:** 0.6
 
 **Date:** November 22, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 and AV-039 remain deferred and not started. On November 22, 2026 AV-039 was broken into AV-050 through AV-058, none started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058, none started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -31,7 +31,7 @@ The owner requested these future tasks on November 3, 2026, after the [Anki note
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
 | AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Done; accepted by the owner on November 21, 2026 | Unassigned / Unassigned | AV-034, AV-035; note structure review |
-| AV-038 | Preview and migrate supported existing notes to the smaller layout while preserving identity and scheduling | P2 / compatibility | Backlog; deferred, not started | Unassigned / Unassigned | AV-037; disposable studied-note fixtures |
+| AV-038 | Preview and migrate supported existing notes to the smaller layout while preserving identity and scheduling | P2 / compatibility | Discarded by the owner on November 22, 2026; not started | Unassigned / Unassigned | AV-037; disposable studied-note fixtures |
 | AV-039 | Select Anki note/card templates and adapt editing, preview, and audio controls through saved field mappings | P2 / flexibility | Backlog; deferred, not started; broken into AV-050 through AV-058 | Unassigned / Unassigned | AV-035; explicit mapping/identity design for supported and arbitrary note types |
 
 ### AV-037 — Simplify Anki note metadata
@@ -60,6 +60,8 @@ Implementation evidence on November 16, 2026 (the owner approved the design befo
 - Acceptance: the owner reviewed the schema change and accepted AV-037 on November 21, 2026.
 
 ### AV-038 — Migrate existing Anki notes safely
+
+**Discarded:** the owner discarded this task on November 22, 2026, before it started. Existing layout v1 notes stay on v1 and keep loading, delivering, and updating as AV-037 describes. The criteria below are kept as a record only; do not implement them without a new task.
 
 - Show a migration preview with the old/new model versions, affected notes, field mappings, and omitted metadata before explicit confirmation.
 - Validate identity, supported layout, actual teaching/audio fields, delivery receipts, and external-edit conflicts. Block unresolved or unsupported notes instead of guessing a mapping.
