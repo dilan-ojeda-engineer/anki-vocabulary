@@ -101,6 +101,8 @@ The owner approved this breakdown on November 22, 2026. It divides AV-039 into r
 
 AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-050 starts until the owner accepts its decisions.
 
+**Branch:** on November 22, 2026 the owner decided that AV-050 through AV-058 are all developed on one branch, `feat/AV-039-mapped-note-types`, as an exception to the one-branch-per-task rule in [CONTRIBUTING.md](../CONTRIBUTING.md#branching-and-review). Create it from `main` when the first of these tasks starts, and switch to it, not a new per-task branch, for each later task. Each task still gets its own commits naming its ID, and its own evidence and owner acceptance.
+
 ### Proposed AV-050 — Mapped note-type design decision
 
 - Record the decisions in [DECISIONS.md](DECISIONS.md) and the affected specifications; this task changes no code.
