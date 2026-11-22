@@ -41,6 +41,7 @@
 ## Collaboration and validation
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md). Work in the assigned checkout/branch when Git exists; preserve unrelated edits. Coordinate shared contracts and migrations through the task instead of overwriting another developer's work.
+- Keep [docs/USER_MANUAL.md](docs/USER_MANUAL.md) in step with the app. When a change alters what the user sees or does — screens, on-screen labels or messages, a feature's prerequisites, steps, or results, settings, shortcuts, or current limits — update the affected manual sections in the same change, check new labels against the code, and update the manual's version and date. Changes with no user-visible effect need no manual edit.
 - Run checks appropriate to the change using scripts that actually exist. Planned commands in the docs are not executable yet; report unavailable checks. Verify documentation links/content for documentation-only work.
 - Record actual outcomes and distinguish fake-provider checks, real integration evidence, linguistic review, and unrun scenarios. Do not claim tests passed, quality was reviewed, or a dependency was validated without evidence.
 - End with the task/outcome, changes, checks/results, acceptance gaps, and follow-ups. A result prepared for peer review is not automatically Done; a human owner/reviewer manages board status and acceptance.

@@ -16,6 +16,7 @@ This review is read-only: do not edit files, commit, push, or post remote review
    - architecture: changes follow `docs/ARCHITECTURE.md` (layers, request flow, where new code goes); a change to a layer rule, lint limit, or coverage floor has a `docs/DECISIONS.md` entry; the known-debt list in `eslint.config.js` did not grow
    - Code principles: any abstraction, option, file, or extension point the task did not need
    - tests for changed behavior, and documentation that should have changed
+   - `docs/USER_MANUAL.md` matches any changed screens, labels, messages, prerequisites, steps, or results
 5. Report findings with severity (Critical, Important, Minor), missing evidence, and checks not run. If there are no findings, say so and name any validation gaps.
 
 AI review supports the human reviewer; it does not replace the required human approval.
