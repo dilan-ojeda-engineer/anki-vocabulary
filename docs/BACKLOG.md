@@ -2,9 +2,9 @@
 
 **Version:** 0.4
 
-**Date:** November 15, 2026
+**Date:** November 21, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037 through AV-039 are deferred local-web follow-ups requested by the owner. AV-040 through AV-048 are a proposed UI redesign drafted from the Option B mockup; they are not assigned or started. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 and AV-039 remain deferred and not started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -30,7 +30,7 @@ The owner requested these future tasks on November 3, 2026, after the [Anki note
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Merged to `main` on November 16, 2026 at the owner's request; live Anki check passed; schema review and acceptance pending | Unassigned / Unassigned | AV-034, AV-035; note structure review |
+| AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Done; accepted by the owner on November 21, 2026 | Unassigned / Unassigned | AV-034, AV-035; note structure review |
 | AV-038 | Preview and migrate supported existing notes to the smaller layout while preserving identity and scheduling | P2 / compatibility | Backlog; deferred, not started | Unassigned / Unassigned | AV-037; disposable studied-note fixtures |
 | AV-039 | Select Anki note/card templates and adapt editing, preview, and audio controls through saved field mappings | P2 / flexibility | Backlog; deferred, not started | Unassigned / Unassigned | AV-035; explicit mapping/identity design for supported and arbitrary note types |
 
@@ -57,7 +57,7 @@ Implementation evidence on November 16, 2026 (the owner approved the design befo
   - Manual edit: a `Meaning` edit made directly in Anki blocked delivery ("different content") and loading ("edited outside the app"). After the edit was reverted, delivery was `unchanged` again.
   - Legacy v1 notes (`.tools/av037-legacy.ts`, read-only, on copies of earlier run folders): the five v1 notes from the accepted AV-036 run were `unchanged` and loaded exactly from their teaching fields. The older AV-034/AV-035 `awkward` note (1793713181278) was blocked for delivery in both of its older run folders, which is expected because AV-035 later updated it in place. It loaded exactly from the AV-035 folder and was blocked as edited from the AV-034 folder. The same check with the pre-AV-037 code gave identical results for all seven notes, so this is not a regression. Neither legacy run wrote to Anki.
   - Totals for the run: 2 notes created, 8 media files stored, 1 note type created (v2), and 2 field edits (the manual edit and its revert). Nothing was deleted.
-- Open: the schema change still needs the owner's review before acceptance.
+- Acceptance: the owner reviewed the schema change and accepted AV-037 on November 21, 2026.
 
 ### AV-038 — Migrate existing Anki notes safely
 
