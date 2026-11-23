@@ -36,7 +36,7 @@ flowchart LR
 1. A component calls a function in `src/web/src/api.ts`. Components never call `fetch` directly.
 2. `src/server/http.ts` rejects unexpected hosts and origins, requires the session token for mutations, and validates every request body with a schema from `src/shared`.
 3. A service performs the work: `WorkspaceStore`, `AudioService`, `DeliveryService`, `NoteUpdateService`, or `SpeechSettingsService` for English Coach; `NoteTypeService`, `NoteTypePreviewService`, `MappingService`, `MappedCardStore`, `MappedAudioService`, `MappedDeliveryService`, and `MappedUpdateService` for mapped note types. Their routes live in `note-type-routes.ts` and `mapped-card-routes.ts`, called from `http.ts`.
-4. Services persist to the local data folder (atomic writes) or call AnkiConnect and the speech provider.
+4. Services persist to the local data folder (atomic writes) or call AnkiConnect and the speech provider. A move to one SQLite database is designed in [DATABASE.md](DATABASE.md) (draft, AV-059; not implemented yet).
 5. The browser validates the response with the same shared schema.
 
 `src/server/local-server.ts` builds the services and passes their dependencies in through constructors; `src/server/dev.ts` supplies the real Anki client and speech settings. Unit tests use the same seams with fakes, and the browser tests in `tests/e2e-web` start `local-server.ts` with fake Anki and speech. `src/server/start-sandbox.ts` starts the same server with disposable data.

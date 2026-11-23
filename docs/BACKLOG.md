@@ -4,7 +4,7 @@
 
 **Date:** November 22, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions are proposed and awaiting review; AV-051 through AV-057 were implemented for review on November 22, 2026, and AV-058 was run on the disposable real Anki profile with fake speech on November 22, 2026 and is in review. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions are proposed and awaiting review; AV-051 through AV-057 were implemented for review on November 22, 2026, and AV-058 was run on the disposable real Anki profile with fake speech on November 22, 2026 and is in review. On November 22, 2026 the owner clarified the AV-039 requirements; the rework is AV-059 to AV-064, starting with the SQLite schema design (draft proposed). AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -194,6 +194,32 @@ Run on November 22, 2026 on `feat/AV-039-mapped-note-types` (uncommitted), again
 - Cover mapping reuse after restart, a changed note-type layout, a missing audio mapping, an unsupported structure, and malicious template content.
 - Record fake-provider checks, real Anki evidence, and unrun scenarios separately. Update [USER_MANUAL.md](USER_MANUAL.md) for the finished feature. AV-039 is Done only when the owner accepts this task.
 
+
+## AV-039 rework — clarified requirements and SQLite (AV-059 to AV-064)
+
+On November 22, 2026, after reviewing AV-050 to AV-058, the owner clarified what AV-039 must do:
+- **Import cards:** the owner picks a note type; the pasted cards are checked against that note type's structure; note types the app can't use are shown disabled.
+- **Cards:** a card's fields are shown dynamically from its note type.
+- **Note types:** the owner sets a structure validation for each note type, with only **Required** and **Needs audio** per field. It can be updated, and it always follows Anki's fields.
+- **Duplicates:** a card whose first field matches an existing note of the same note type updates that note in place.
+- **Storage:** the app moves to a SQLite database first.
+
+These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch, stacked on `feat/AV-039-mapped-note-types` (AV-059: `feat/AV-059-sqlite-storage`). Each starts only with the owner's approval.
+
+| ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
+|---|---|---|---|---|---|
+| AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | Schema draft 1 proposed in [DATABASE.md](DATABASE.md) on November 22, 2026, awaiting the owner's review; implementation not started | Unassigned / Unassigned | AV-058 |
+| AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Proposed, not started | Unassigned / Unassigned | AV-059 |
+| AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Proposed, not started | Unassigned / Unassigned | AV-060 |
+| AV-062 | Card fields shown dynamically from the note type's structure | P2 / cards | Proposed, not started | Unassigned / Unassigned | AV-060 |
+| AV-063 | A duplicate first field updates the existing Anki note in place, replacing the `av-source` tag identity | P2 / delivery | Proposed, not started | Unassigned / Unassigned | AV-059, AV-060 |
+| AV-064 | Real-Anki acceptance of the reworked flow on the disposable profile | P2 / acceptance gate | Proposed, not started | Unassigned / Unassigned | AV-059 to AV-063 |
+
+**AV-059 schema decisions so far** (details in [DATABASE.md](DATABASE.md)):
+- **One database, no app data files.** The audio is stored in the database. Speech keys stay Windows-encrypted outside it, one per account.
+- **Several speech accounts and providers.**
+- **Real tables** for field values.
+- **Card content is temporary:** field values and audio are kept until the owner chooses **Clear sent cards**. After that, only the target value, the Anki note ID and hashes remain, and a cleared note is read back from Anki to change it. Clear sent cards is a new user-facing feature, so its manual section is written when it is built.
 ## Proposed UI redesign (Option B)
 
 On November 14–15, 2026 the owner reviewed a walkthrough of the current single-page UI and several layout options in a private design canvas (<https://claude.ai/artifact/B2oPGe2LZX7eZ6WzrSsajJ>). The owner asked to draft backlog tasks from **Option B, the card workspace**: a navigation rail (Cards, In Anki, Settings), a fixed header (Anki status, destination deck, Import), a card list beside a card detail area (preview, fields, approval, and that card's audio), and a batch bar for batch audio and sending. The clickable mockup simulates behavior; it is design evidence, not an implementation or acceptance result.

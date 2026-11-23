@@ -1,0 +1,329 @@
+# Database — schema design
+
+**Version:** 0.1 (draft 1)
+
+**Date:** November 22, 2026
+
+**Status:** Proposed under AV-059 for the owner's review. Design only: no code uses this schema yet. Implementation of AV-059 starts only after the owner accepts this design and approves the task.
+
+**Scope:** Where the local web app keeps its data once JSON files are retired: one SQLite file, `app.db`, in the data folder (`%LOCALAPPDATA%\AnkiVocabularyStudio` by default). It covers English Coach cards and cards for the owner's own note types, which share one set of tables, together with structure validation, audio, speech accounts, sending to Anki, updates, and preferences.
+
+## Decisions
+
+- **One database, no app data files.** The JSON stores, the audio cache, and the browser preferences move into `app.db`. SQLite is the version built into Node (`node:sqlite`), so nothing extra is installed.
+- **Speech keys stay outside the database.** Each speech account's secret stays Windows-encrypted in the credentials folder, one entry per account. A copy or backup of `app.db` therefore never contains a key. Account details (provider, label) are in the database.
+- **Several speech accounts and providers,** such as ElevenLabs, Fish Audio and others, each with their own voices. A voice is never edited: a change makes a new row, so every clip records exactly which voice made it.
+- **Real tables.** Field values are rows, not JSON text inside a column.
+- **Card content is temporary.** A card's field values, pasted text, approval, audio choice and audio are kept while it is worked on, and after it is sent, **until the owner chooses Clear sent cards**.
+  - Clearing keeps only the card's **target** (its first-field value, used for the duplicate check), its Anki note ID, and **hashes**. A hash is a SHA-256 fingerprint of the values written to Anki: the same values give the same hash, and the text can't be recovered from it.
+  - Anki is the record of what is in a note. To change a cleared note, the app reads it back from Anki into a new draft.
+- **Shared tables** for English Coach and note-type cards (`cards.kind`), so a feature such as audio, sending, updating or clearing is built once.
+- **Duplicates follow Anki's rule:** a card whose note type and first-field value match an existing note updates that note in place, instead of creating a second one.
+
+## Conventions
+
+- Every table is `STRICT`, and foreign keys are on (`PRAGMA foreign_keys = ON`).
+- App IDs are UUID text. Anki IDs are text, because they exceed JavaScript's safe integer range.
+- Times are ISO-8601 UTC text. Booleans are `INTEGER` restricted to 0 or 1.
+- The schema version is `PRAGMA user_version`. Migrations run in order at startup, each in one transaction. A database from a newer app version is refused.
+- Every row read is checked with the app's Zod schemas, and bad data fails closed.
+
+## Diagram
+
+```mermaid
+erDiagram
+  SPEECH_ACCOUNTS ||--o{ VOICES : has
+  VOICES ||--o{ VOICE_SETTINGS : has
+  VOICES ||--o{ AUDIO_FILES : made
+  NOTE_TYPE_STRUCTURES ||--|{ STRUCTURE_FIELDS : has
+  NOTE_TYPE_STRUCTURES ||--|{ STRUCTURE_TEMPLATES : has
+  NOTE_TYPE_STRUCTURES ||--o{ CARDS : validates
+  CARDS ||--o{ CARD_FIELD_VALUES : "draft, cleared"
+  CARDS ||--o| APPROVALS : "draft, cleared"
+  CARDS ||--o| AUDIO_SELECTIONS : "draft, cleared"
+  AUDIO_SELECTIONS ||--o{ AUDIO_SELECTION_ITEMS : lists
+  CARDS ||--o{ AUDIO_CLIPS : "draft, cleared"
+  AUDIO_FILES ||--o{ AUDIO_CLIPS : "reused by"
+  CARDS ||--o| DELIVERIES : kept
+  DELIVERIES ||--o{ DELIVERED_ANKI_CARDS : made
+  CARDS ||--o{ NOTE_UPDATES : kept
+```
+
+`settings` stands alone. "Draft, cleared" marks the content that **Clear sent cards** deletes.
+
+## Tables
+
+### Settings, speech accounts, and voices
+
+```sql
+-- Preferences and app facts, one value per key: 'import.format', 'deck.last',
+-- 'delivery.namespace.english-coach', 'delivery.namespace.note-type', ...
+CREATE TABLE settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
+
+-- No secret here: each account's key is Windows-encrypted outside the database.
+CREATE TABLE speech_accounts (
+  id         TEXT PRIMARY KEY,
+  provider   TEXT NOT NULL,          -- 'elevenlabs', 'fish-audio', ...
+  label      TEXT NOT NULL,          -- the owner's name for it
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+  created_at TEXT NOT NULL
+) STRICT;
+
+-- Never edited: a change makes a new row.
+CREATE TABLE voices (
+  id             TEXT PRIMARY KEY,
+  account_id     TEXT NOT NULL REFERENCES speech_accounts (id),
+  name           TEXT NOT NULL,
+  provider_voice TEXT NOT NULL,
+  voice_version  TEXT,
+  model          TEXT,
+  model_version  TEXT,
+  format         TEXT NOT NULL CHECK (format IN ('mp3', 'wav')),
+  created_at     TEXT NOT NULL
+) STRICT;
+
+-- Provider-specific options such as stability or speed.
+CREATE TABLE voice_settings (
+  voice_id TEXT NOT NULL REFERENCES voices (id) ON DELETE CASCADE,
+  name     TEXT NOT NULL,
+  value    TEXT NOT NULL,
+  PRIMARY KEY (voice_id, name)
+) STRICT;
+```
+
+### Note type structures
+
+The owner's structure validation for one of their note types. Every save adds a new version, and older versions are kept for the cards and receipts that use them.
+
+```sql
+CREATE TABLE note_type_structures (
+  id             TEXT PRIMARY KEY,
+  anki_profile   TEXT NOT NULL,
+  note_type_id   TEXT NOT NULL,      -- Anki's ID
+  note_type_name TEXT NOT NULL,
+  fingerprint    TEXT NOT NULL,      -- SHA-256 of fields and templates; detects changes made in Anki
+  saved_at       TEXT NOT NULL
+) STRICT;
+CREATE INDEX structures_by_note_type
+  ON note_type_structures (anki_profile, note_type_id, saved_at);
+
+-- In Anki's field order.
+CREATE TABLE structure_fields (
+  structure_id TEXT NOT NULL REFERENCES note_type_structures (id) ON DELETE CASCADE,
+  position     INTEGER NOT NULL,
+  name         TEXT NOT NULL,
+  required     INTEGER NOT NULL CHECK (required IN (0, 1)),
+  needs_audio  INTEGER NOT NULL CHECK (needs_audio IN (0, 1)),
+  sound_field  TEXT,                 -- where the sound goes; NULL with needs_audio = 1 means this field
+  PRIMARY KEY (structure_id, position),
+  UNIQUE (structure_id, name)
+) STRICT;
+
+-- Card template names, fixed by the fingerprint.
+CREATE TABLE structure_templates (
+  structure_id TEXT NOT NULL REFERENCES note_type_structures (id) ON DELETE CASCADE,
+  position     INTEGER NOT NULL,
+  name         TEXT NOT NULL,
+  PRIMARY KEY (structure_id, position)
+) STRICT;
+```
+
+### Cards
+
+```sql
+-- Kept for good; holds no content once cleared.
+CREATE TABLE cards (
+  id             TEXT PRIMARY KEY,
+  kind           TEXT NOT NULL CHECK (kind IN ('english-coach', 'note-type')),
+  structure_id   TEXT REFERENCES note_type_structures (id),
+  format_version TEXT NOT NULL,      -- 'av005-5', 'mapped-2', ...
+  position       INTEGER NOT NULL,   -- order in the card list
+  target         TEXT NOT NULL,      -- first-field value, normalized; duplicate check
+  original_text  TEXT,               -- pasted text; NULL once cleared
+  included       INTEGER NOT NULL CHECK (included IN (0, 1)),
+  revision       INTEGER NOT NULL CHECK (revision > 0),
+  content_hash   TEXT NOT NULL,
+  imported_at    TEXT NOT NULL,
+  cleared_at     TEXT,               -- set by Clear sent cards
+  CHECK ((kind = 'note-type') = (structure_id IS NOT NULL))
+) STRICT;
+CREATE INDEX cards_by_target ON cards (kind, structure_id, target);
+
+-- Draft content, deleted when cleared. A list field has one row per item; an
+-- empty field or empty list has no rows. 'original' keeps the imported value.
+CREATE TABLE card_field_values (
+  card_id    TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+  version    TEXT NOT NULL CHECK (version IN ('current', 'original')),
+  field_name TEXT NOT NULL,
+  item       INTEGER NOT NULL DEFAULT 0,
+  value      TEXT NOT NULL,
+  PRIMARY KEY (card_id, version, field_name, item)
+) STRICT;
+
+-- Approval of one exact revision.
+CREATE TABLE approvals (
+  card_id      TEXT PRIMARY KEY REFERENCES cards (id) ON DELETE CASCADE,
+  revision     INTEGER NOT NULL,
+  content_hash TEXT NOT NULL,
+  approved_at  TEXT NOT NULL
+) STRICT;
+
+-- Which clips the owner chose for one revision.
+CREATE TABLE audio_selections (
+  card_id      TEXT PRIMARY KEY REFERENCES cards (id) ON DELETE CASCADE,
+  revision     INTEGER NOT NULL,
+  content_hash TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE audio_selection_items (
+  card_id      TEXT NOT NULL REFERENCES audio_selections (card_id) ON DELETE CASCADE,
+  placement_id TEXT NOT NULL,
+  PRIMARY KEY (card_id, placement_id)
+) STRICT;
+```
+
+### Audio
+
+```sql
+-- Shared: the same text and voice reuse one file. Replaces audio/artifacts.
+CREATE TABLE audio_files (
+  key        TEXT PRIMARY KEY,       -- SHA-256 of text + voice
+  voice_id   TEXT NOT NULL REFERENCES voices (id),
+  text       TEXT NOT NULL,
+  format     TEXT NOT NULL CHECK (format IN ('mp3', 'wav')),
+  checksum   TEXT NOT NULL,          -- SHA-256 of the bytes
+  size       INTEGER NOT NULL CHECK (size > 0 AND size <= 20000000),
+  bytes      BLOB NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+-- A card's clip for one placement and revision.
+CREATE TABLE audio_clips (
+  id           INTEGER PRIMARY KEY,
+  card_id      TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+  revision     INTEGER NOT NULL,
+  content_hash TEXT NOT NULL,
+  placement_id TEXT NOT NULL,
+  purpose      TEXT NOT NULL DEFAULT 'standard' CHECK (purpose IN ('standard', 'replacement')),
+  request_key  TEXT NOT NULL,
+  audio_key    TEXT REFERENCES audio_files (key), -- NULL until generated
+  state        TEXT NOT NULL CHECK (state IN ('complete', 'failed', 'paused')),
+  error        TEXT,
+  UNIQUE (card_id, revision, placement_id, purpose)
+) STRICT;
+```
+
+### Sending and updating
+
+These tables hold hashes, not field values.
+
+```sql
+-- The receipt: what was sent, where, and the outcome. Kept for good.
+CREATE TABLE deliveries (
+  card_id        TEXT PRIMARY KEY REFERENCES cards (id),
+  anki_profile   TEXT NOT NULL,
+  deck_id        TEXT NOT NULL,
+  deck_name      TEXT NOT NULL,
+  note_type_id   TEXT,
+  note_type_name TEXT NOT NULL,
+  structure_id   TEXT REFERENCES note_type_structures (id),
+  fingerprint    TEXT,
+  revision       INTEGER NOT NULL,
+  content_hash   TEXT NOT NULL,
+  fields_hash    TEXT NOT NULL,      -- hash of the field values written to Anki
+  payload_hash   TEXT NOT NULL,      -- fields + audio, to confirm a prepared send
+  state          TEXT NOT NULL CHECK (state IN ('pending', 'creating', 'ambiguous', 'complete', 'failed', 'blocked')),
+  intent         TEXT NOT NULL CHECK (intent IN ('create', 'update-existing', 'reconcile', 'unchanged', 'omit')),
+  reason         TEXT NOT NULL,
+  note_id        TEXT,               -- Anki note ID, once known
+  audio_count    INTEGER NOT NULL DEFAULT 0,
+  updated_at     TEXT NOT NULL
+) STRICT;
+CREATE INDEX deliveries_by_note ON deliveries (anki_profile, note_id);
+
+-- The Anki cards the note made, one per template.
+CREATE TABLE delivered_anki_cards (
+  card_id      TEXT NOT NULL REFERENCES deliveries (card_id) ON DELETE CASCADE,
+  anki_card_id TEXT NOT NULL,
+  position     INTEGER NOT NULL,
+  PRIMARY KEY (card_id, anki_card_id)
+) STRICT;
+
+-- Every update of a note already in Anki.
+CREATE TABLE note_updates (
+  id           TEXT PRIMARY KEY,
+  card_id      TEXT NOT NULL REFERENCES cards (id),
+  anki_profile TEXT NOT NULL,
+  note_id      TEXT NOT NULL,
+  revision     INTEGER NOT NULL,
+  content_hash TEXT NOT NULL,
+  before_hash  TEXT NOT NULL,        -- the note in Anki just before the update
+  after_hash   TEXT NOT NULL,        -- what the update wrote
+  state        TEXT NOT NULL CHECK (state IN ('pending', 'writing', 'complete', 'ambiguous', 'conflict', 'not-applied')),
+  reason       TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+) STRICT;
+CREATE INDEX note_updates_by_card ON note_updates (card_id, created_at);
+```
+
+## Rules the schema supports
+
+- **Edited in Anki:** the app hashes the note's current managed values in Anki and compares the result with `deliveries.fields_hash`, or with the latest completed `note_updates.after_hash`. When they differ, the note shows **Edited in Anki** and is never overwritten.
+- **Lost reply:** before creating a note, the app searches Anki for the card's note type and `cards.target`. A note found there is recorded, not created again.
+- **Clear sent cards:** this is allowed only for cards whose delivery is `complete` and that have no update `pending` or `writing`. One transaction:
+  - deletes `card_field_values`, `approvals`, `audio_selections` (and their items, by cascade) and `audio_clips`;
+  - deletes every `audio_files` row that no clip uses any more;
+  - sets `original_text = NULL` and `cleared_at`.
+- **Changing a cleared note:**
+  1. The app reads the note from Anki.
+  2. It checks the note's hash against the last hash recorded.
+  3. It writes the values back into `card_field_values` as a new draft, with a new revision and `cleared_at = NULL`.
+- **Never deleted:** a sent card and its `deliveries` row, the record of what is in Anki.
+- **Structure changed in Anki:** when the fingerprint no longer matches, saving again adds a new structure version. Draft cards move to it; sent and cleared cards keep the version they were sent with.
+
+## Workflows and the tables they touch
+
+The example below follows a note type "My Vocab" (Word, Meaning, Sentence, Word audio) and two cards, "resilient" and "thrive". Each row below is one step: R = read, I = insert, U = update, D = delete.
+
+| # | Workflow step | Tables | What happens in Anki |
+|---|---|---|---|
+| 1 | Add a speech account and a voice | I `speech_accounts`, I `voices`, I `voice_settings` | Nothing (the key is saved Windows-encrypted outside the database). |
+| 2 | Save the structure of "My Vocab" | I `note_type_structures`, I `structure_fields` (×4), I `structure_templates` (×2) | Reads note types only. |
+| 3 | Import two cards (a third, missing Meaning, is refused) | R structures, I `cards` (×2), I `card_field_values`, U `settings` (`import.format`) | Checks the fingerprint only. |
+| 4 | Approve both cards | R `cards`, I `approvals` (×2) | Nothing. |
+| 5 | Edit card 1, which clears its approval | U `card_field_values`, U `cards` (revision 2, new hash), D `approvals` | Nothing. |
+| 6 | Generate audio | I `audio_selections`, I `audio_selection_items`, I `audio_files` (×2), I `audio_clips` (×2) | Nothing; the speech provider makes 2 clips. |
+| 7 | Send card 1; the reply is lost | R card, values and audio; I `deliveries` (`ambiguous`, `create`) | Search `Word:resilient` finds 0 notes; store the media; `notes.create`; the reply is lost. |
+| 8 | Send card 1 again | U `deliveries` (`complete`, `reconcile`, `note_id`), I `delivered_anki_cards` (×2) | Search `Word:resilient` finds 1 note; nothing is created. |
+| 9 | Send card 2, a duplicate of a note made by hand | I `deliveries` (`update-existing`), I `note_updates`, I `delivered_anki_cards` | Search `Word:thrive` finds 1 note; `notes.update` changes it in place. |
+| 10 | Load notes (card 2 was edited in Anki) | R `deliveries`, R `note_updates` | `notes.get`; the hashes differ, so it shows **Edited in Anki**. |
+| 11 | Edit card 1 after sending, then update Anki | U `card_field_values`, U `cards`, U `approvals`, U `audio_selections`, I `audio_clips` (reuses the audio file), I `note_updates`, U `deliveries.fields_hash` | `notes.get` (the hash matches), then `notes.update`. |
+| 12 | Clear sent cards | D `card_field_values`, `approvals`, `audio_selection_items`, `audio_selections`, `audio_clips`, unused `audio_files`; U `cards` (`original_text = NULL`, `cleared_at`) | Nothing; the notes and their audio stay in Anki. |
+| 13 | Change a cleared card 1 | R `deliveries`, I `card_field_values` (read back from Anki), U `cards` (new revision, `cleared_at = NULL`) | `notes.get` (read only). |
+| 14 | "My Vocab" gains a field in Anki | I `note_type_structures` (new version), I `structure_fields`, I `structure_templates`, U draft `cards.structure_id` | Reads note types only. |
+
+## Where today's data goes (one-time import)
+
+On first start with `app.db`, the existing files are imported in one transaction. Each file is then renamed `*.imported` and kept as a backup.
+
+| Today | Goes to |
+|---|---|
+| `workspace.json`, `mapped-cards.json` | `cards`, `card_field_values`, `approvals`, `audio_selections`, `audio_selection_items` |
+| `mappings.json` | `note_type_structures`, `structure_fields`, `structure_templates` |
+| `audio/audio.json`, `audio/mapped-audio.json`, `audio/artifacts/*` | `audio_clips`, `audio_files` |
+| `delivery/delivery.json`, `delivery/mapped-delivery.json` | `deliveries` and `delivered_anki_cards`; the hashes are computed from the stored field values, which are then not kept |
+| `delivery/updates.json` and mapped pending updates | `note_updates` (hashes only) |
+| Browser preferences | `settings` (read once from the browser) |
+| `AnkiVocabularyStudioCredentials\elevenlabs.dpapi` | a `speech_accounts` row; the key itself stays encrypted outside the database |
+
+Mapped data saved in the old role format (DEC-030) needs AV-060's structure change first. How it is converted is decided there.
+
+## Open points
+
+1. **The `original` field values:** they are kept only to show what changed since import. If that view isn't needed, drop them and halve the draft rows.
+2. **The English Coach update snapshot:** today `delivery/updates.json` keeps a full copy of the note and its cards before each update. This draft keeps hashes only. Before AV-059 is built, confirm that nothing in `note-update-service.ts` needs the full copy.
+3. **Database size:** audio lives inside `app.db`. Clear sent cards keeps it small, and SQLite handles files of hundreds of megabytes without trouble.
