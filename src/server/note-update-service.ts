@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dataRootOf, withDatabase, writeDatabase } from './database';
+import { readCoachUpdates, writeCoachUpdate } from './delivery-rows';
+import type { CoachUpdate } from './delivery-rows';
+import { digest } from './digest';
 import { z } from 'zod';
 import {
   AnkiConnectClient,
@@ -18,10 +20,11 @@ import {
   sourceFields,
   audioFieldName,
 } from './anki-template';
-import { DeliveryService, deliveryRecordSchema } from './delivery-service';
+import { DeliveryService } from './delivery-service';
 import type { NoteLayout } from './anki-template';
 import type { DeliveryRecord, OwnedNoteContext } from './delivery-service';
 import { AudioService } from './audio-service';
+import type { CachedAudio } from './audio-cache';
 import { WorkspaceStore, contentHash } from './workspace';
 import { coachFieldSchema, coachFields } from '../shared/card-display';
 import { extractAudioItems } from '../shared/audio-plan';
@@ -47,31 +50,11 @@ const entrySchema = noteUpdateResultSchema.extend({
   modelId: z.string(),
   before: snapshotSchema,
   after: z.record(z.string(), z.string()),
-  receipt: deliveryRecordSchema,
 });
 type Entry = z.infer<typeof entrySchema>;
-const journalSchema = z.strictObject({
-  version: z.literal(1),
-  entries: z.array(entrySchema),
-});
-const digest = (value: unknown): string => {
-  const canonical = (input: unknown): unknown =>
-    Array.isArray(input)
-      ? input.map(canonical)
-      : input && typeof input === 'object'
-        ? Object.fromEntries(
-            Object.entries(input)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([key, val]) => [key, canonical(val)]),
-          )
-        : input;
-  return createHash('sha256')
-    .update(JSON.stringify(canonical(value)))
-    .digest('hex');
-};
 const checksum = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');
-const publicResult = (entry: Entry): NoteUpdateResult =>
+const publicResult = (entry: Entry | CoachUpdate): NoteUpdateResult =>
   noteUpdateResultSchema.strip().parse(entry);
 const audioCount = (fields: Record<string, string>) =>
   Object.entries(fields).filter(
@@ -87,13 +70,47 @@ const schedulingIdentity = (snapshot: Snapshot) =>
     flags: card.flags,
     scheduling: card.scheduling,
   }));
-const sameAfter = (snapshot: Snapshot, entry: Entry) =>
-  digest(snapshot.note.fields) === digest(entry.after) &&
+/** What an update must leave unchanged: card IDs, tags, and scheduling. */
+export const identityHash = (snapshot: Snapshot) =>
+  digest({
+    cardIds: snapshot.note.cardIds,
+    tags: snapshot.note.tags,
+    scheduling: schedulingIdentity(snapshot),
+  });
+const sameAfter = (snapshot: Snapshot, entry: CoachUpdate) =>
+  digest(snapshot.note.fields) === entry.afterHash &&
   snapshot.note.noteType.id === entry.modelId &&
-  digest(snapshot.note.cardIds) === digest(entry.before.note.cardIds) &&
-  digest(snapshot.note.tags) === digest(entry.before.note.tags) &&
-  digest(schedulingIdentity(snapshot)) ===
-    digest(schedulingIdentity(entry.before));
+  identityHash(snapshot) === entry.identityHash;
+/** What is saved of an update: hashes and outcome, never the note's values. */
+const stored = (entry: Entry, receipt: DeliveryRecord): CoachUpdate => ({
+  updateId: entry.updateId,
+  sourceId: entry.sourceId,
+  noteId: entry.noteId,
+  target: entry.target,
+  state: entry.state,
+  reason: entry.reason,
+  deckId: entry.deckId,
+  profile: entry.profile,
+  modelId: entry.modelId,
+  revision: receipt.revision,
+  contentHash: receipt.contentHash,
+  beforeHash: digest(entry.before),
+  identityHash: identityHash(entry.before),
+  afterHash: digest(entry.after),
+  payloadHash: receipt.payloadHash,
+  audioCount: receipt.audioCount,
+});
+/** Audio read from Anki, in the shape the playback route serves. */
+const ankiAudio = (filename: string, bytes: Uint8Array) => ({
+  record: {
+    version: 1 as const,
+    key: checksum(bytes),
+    checksum: checksum(bytes),
+    bytes: bytes.length,
+    format: filename.endsWith('.mp3') ? ('mp3' as const) : ('wav' as const),
+  },
+  bytes,
+});
 
 export class NoteUpdateError extends Error {}
 
@@ -117,10 +134,14 @@ export class NoteUpdateService {
       entry: Entry;
       session: string;
       request: NoteUpdateRequest;
+      receipt: DeliveryRecord;
       files: { filename: string; key: string; checksum: string }[];
     }
   >();
-  private readonly mediaTokens = new Map<string, { key: string }>();
+  private readonly mediaTokens = new Map<
+    string,
+    { key: string } | { anki: { record: CachedAudio; bytes: Uint8Array } }
+  >();
   constructor(
     private readonly directory: string,
     private readonly delivery: DeliveryService,
@@ -137,13 +158,17 @@ export class NoteUpdateService {
         'Too many pending note previews. Close old previews and try again later.',
       );
   }
-  private token(key: string) {
-    // These are opaque links to immutable, verified local artifacts, not write authorizations.
-    // Retain them while editing and bound memory by evicting least recently used links.
+  private token(
+    value:
+      { key: string } | { anki: { record: CachedAudio; bytes: Uint8Array } },
+  ) {
+    // These are opaque links to verified local artifacts (or, for a cleared
+    // card, to the audio Anki holds), not write authorizations. Retain them
+    // while editing and bound memory by evicting least recently used links.
     while (this.mediaTokens.size >= 1000)
       this.mediaTokens.delete(this.mediaTokens.keys().next().value!);
     const id = randomUUID();
-    this.mediaTokens.set(id, { key });
+    this.mediaTokens.set(id, value);
     return `/api/notes/media/${id}`;
   }
   async media(id: string) {
@@ -151,7 +176,7 @@ export class NoteUpdateService {
     if (!value) return null;
     this.mediaTokens.delete(id);
     this.mediaTokens.set(id, value);
-    return this.audio.media(value.key);
+    return 'anki' in value ? value.anki : this.audio.media(value.key);
   }
 
   private receipt(ctx: OwnedNoteContext, noteId: string): DeliveryRecord {
@@ -207,7 +232,11 @@ export class NoteUpdateService {
     }
     return { note, cards };
   }
-  private decoded(snapshot: Snapshot, receipt: DeliveryRecord, local: Card) {
+  private decoded(
+    snapshot: Snapshot,
+    receipt: DeliveryRecord,
+    local: { profileVersion: string },
+  ) {
     // Read from the note's teaching fields (every layout has the same ones). The
     // result is only a candidate: it must match the receipt and re-encode exactly.
     let fields: Record<string, unknown>;
@@ -285,13 +314,13 @@ export class NoteUpdateService {
       const value = snapshot.note.fields[audioFieldName(placementId)];
       if (!value) continue;
       const match = /^\[sound:(av_[a-f0-9]{64}\.(?:mp3|wav))\]$/.exec(value);
-      const artifact = match
-        ? known.find((item) => ctx.filename(item.record) === match[1])
-        : null;
-      if (!artifact || !match)
+      if (!match)
         throw new NoteUpdateError(
           'Existing audio cannot be matched to a verified local artifact.',
         );
+      const artifact = known.find(
+        (item) => ctx.filename(item.record) === match[1],
+      );
       const remote = await this.anki.call(
         'media.get',
         { filename: match[1], session: ctx.collection.session },
@@ -300,15 +329,22 @@ export class NoteUpdateService {
           data: z.string().max(28000000),
         }),
       );
+      const bytes = Buffer.from(remote.data, 'base64');
       if (
         remote.filename !== match[1] ||
-        checksum(Buffer.from(remote.data, 'base64')) !==
-          artifact.record.checksum
+        (artifact && checksum(bytes) !== artifact.record.checksum)
       )
         throw new NoteUpdateError(
           'Existing Anki media is missing or changed. No overwrite is allowed.',
         );
-      result.push({ placementId, url: this.token(artifact.record.key) });
+      result.push({
+        placementId,
+        url: this.token(
+          artifact
+            ? { key: artifact.record.key }
+            : { anki: ankiAudio(match[1], bytes) },
+        ),
+      });
     }
     return result;
   }
@@ -349,18 +385,22 @@ export class NoteUpdateService {
       const receipt = this.receipt(ctx, noteId);
       await this.unresolved(receipt.id);
       const snapshot = await this.snapshot(ctx, receipt);
-      if (digest(snapshot.note.fields) !== digest(receipt.fields))
+      if (digest(snapshot.note.fields) !== receipt.fieldsHash)
         throw new NoteUpdateError(
           'This Anki note was edited outside the app. Resolve the conflict before loading it.',
         );
-      const local = (await this.workspace.read()).cards.find(
-        (card) => card.id === receipt.id,
-      );
+      const local =
+        (await this.workspace.read()).cards.find(
+          (card) => card.id === receipt.id,
+        ) ?? this.workspace.cleared(receipt.id);
       if (!local)
         throw new NoteUpdateError(
           'The linked local source is missing. Cross-workspace identity cannot be reused.',
         );
       const fields = this.decoded(snapshot, receipt, local);
+      // After Clear sent cards the app keeps no text: Anki's verified values become the draft.
+      if (!('fields' in local))
+        await this.workspace.restoreCleared(receipt.id, fields);
       const audio = await this.existingAudio(ctx, snapshot, receipt.id);
       const loadId = randomUUID();
       // Editing is not an authorization to write. Every prepare/draft/send revalidates Anki.
@@ -437,7 +477,7 @@ export class NoteUpdateService {
             loaded.profile !== ctx.collection.profile ||
             loaded.session !== ctx.collection.session ||
             digest(before) !== digest(loaded.snapshot) ||
-            digest(before.note.fields) !== digest(receipt.fields)
+            digest(before.note.fields) !== receipt.fieldsHash
           )
             throw new NoteUpdateError(
               'Anki changed after loading. Load and review the note again.',
@@ -525,7 +565,7 @@ export class NoteUpdateService {
           const previewId = randomUUID();
           const nextReceipt: DeliveryRecord = {
             ...receipt,
-            fields: after,
+            fieldsHash: digest(after),
             payloadHash: createHash('sha256')
               .update(JSON.stringify(after))
               .digest('hex'),
@@ -549,7 +589,6 @@ export class NoteUpdateService {
             modelId: before.note.noteType.id,
             before,
             after,
-            receipt: nextReceipt,
           };
           const files = media
             .filter(
@@ -567,6 +606,7 @@ export class NoteUpdateService {
             entry,
             session: ctx.collection.session,
             request: input,
+            receipt: nextReceipt,
             files,
           });
           return {
@@ -648,7 +688,7 @@ export class NoteUpdateService {
           if (digest(entry.before.note.fields) === digest(entry.after)) {
             entry.state = 'complete';
             entry.reason = 'No changes were required.';
-            await this.saveEntry(entry);
+            await this.saveEntry(stored(entry, preview.receipt));
             return publicResult(entry);
           }
           const description = await this.anki.call(
@@ -664,7 +704,7 @@ export class NoteUpdateService {
             throw new NoteUpdateError(
               'This Anki API does not support in-place note updates.',
             );
-          await this.saveEntry(entry);
+          await this.saveEntry(stored(entry, preview.receipt));
           try {
             for (const file of preview.files) {
               await ctx.revalidate();
@@ -683,12 +723,12 @@ export class NoteUpdateService {
             entry.state = 'not-applied';
             entry.reason =
               'Preparation/upload failed before the note write. Load and prepare again; existing notes and audio were kept.';
-            await this.saveEntry(entry);
+            await this.saveEntry(stored(entry, preview.receipt));
             return publicResult(entry);
           }
           entry.state = 'writing';
           entry.reason = 'Update requested; reconcile before retrying.';
-          await this.saveEntry(entry);
+          await this.saveEntry(stored(entry, preview.receipt));
           const fields = Object.fromEntries(
             Object.entries(entry.after).filter(
               ([key, value]) => entry.before.note.fields[key] !== value,
@@ -705,7 +745,11 @@ export class NoteUpdateService {
               noteSchema,
               true,
             );
-            return await this.reconcileEntry(ctx, entry, false);
+            return await this.reconcileEntry(
+              ctx,
+              stored(entry, preview.receipt),
+              false,
+            );
           } catch (error) {
             const rejectedEditor =
               error instanceof AnkiConnectError &&
@@ -715,7 +759,7 @@ export class NoteUpdateService {
             entry.reason = rejectedEditor
               ? 'Anki rejected the update because an affected editor is open. Save and close that editor, then load and confirm a new preview.'
               : 'Update outcome is unresolved. Reconcile before any further update; no automatic retry is allowed.';
-            await this.saveEntry(entry);
+            await this.saveEntry(stored(entry, preview.receipt));
             return publicResult(entry);
           }
         },
@@ -742,7 +786,7 @@ export class NoteUpdateService {
   }
   private async reconcileEntry(
     ctx: OwnedNoteContext,
-    entry: Entry,
+    entry: CoachUpdate,
     allowNotApplied: boolean,
   ): Promise<NoteUpdateResult> {
     if (
@@ -758,11 +802,22 @@ export class NoteUpdateService {
     const actual = await this.snapshot(ctx, receipt);
     if (sameAfter(actual, entry)) {
       await this.existingAudio(ctx, actual, entry.sourceId);
-      await ctx.saveReceipt(entry.receipt);
+      await ctx.saveReceipt({
+        ...receipt,
+        fieldsHash: entry.afterHash,
+        payloadHash: entry.payloadHash,
+        revision: entry.revision,
+        contentHash: entry.contentHash,
+        target: entry.target || receipt.target,
+        audioCount: entry.audioCount,
+        state: 'complete',
+        intent: 'unchanged',
+        reason: 'Updated and verified in place in Anki.',
+      });
       entry.state = 'complete';
       entry.reason =
         'Updated note, card identity, audio, and scheduling verified in place.';
-    } else if (allowNotApplied && digest(actual) === digest(entry.before)) {
+    } else if (allowNotApplied && digest(actual) === entry.beforeHash) {
       entry.state = 'not-applied';
       entry.reason =
         'The original note is unchanged. No retry was sent; load and explicitly confirm a new preview if needed.';
@@ -780,34 +835,13 @@ export class NoteUpdateService {
     }));
   }
   private async journal() {
-    try {
-      return journalSchema.parse(
-        JSON.parse(
-          await readFile(join(this.directory, 'updates.json'), 'utf8'),
-        ),
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-        return { version: 1 as const, entries: [] as Entry[] };
-      throw new NoteUpdateError('Saved updates could not be read.');
-    }
+    return {
+      entries: withDatabase(dataRootOf(this.directory), readCoachUpdates),
+    };
   }
-  private async saveEntry(entry: Entry) {
-    const journal = await this.journal();
-    const index = journal.entries.findIndex(
-      (item) => item.updateId === entry.updateId,
+  private async saveEntry(update: CoachUpdate) {
+    writeDatabase(dataRootOf(this.directory), (db) =>
+      writeCoachUpdate(db, update),
     );
-    if (index < 0) journal.entries.push(entrySchema.parse(entry));
-    else journal.entries[index] = entrySchema.parse(entry);
-    await mkdir(this.directory, { recursive: true });
-    const temporary = join(this.directory, `${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, JSON.stringify(journalSchema.parse(journal)), {
-        flag: 'wx',
-      });
-      await rename(temporary, join(this.directory, 'updates.json'));
-    } finally {
-      await rm(temporary, { force: true });
-    }
   }
 }

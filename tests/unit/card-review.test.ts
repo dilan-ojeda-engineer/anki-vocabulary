@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import { WorkspaceStore } from '../../src/server/workspace';
 import { previewImport } from '../../src/server/card-import';
 import { cardSides, cardText } from '../../src/shared/card-display';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
+import { removeFolder } from '../helpers/temp';
 
 const fields = {
   ...englishCoachFieldsFixture,
@@ -14,11 +15,7 @@ const fields = {
 };
 const folders: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders
-      .splice(0)
-      .map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
 });
 
 describe('AV-030 saved card review', () => {
@@ -48,7 +45,9 @@ describe('AV-030 saved card review', () => {
       revision: 1,
     });
     expect(
-      JSON.parse(await readFile(join(directory, 'workspace.json'), 'utf8')),
+      JSON.parse(
+        await readFile(join(directory, 'workspace.json.imported'), 'utf8'),
+      ),
     ).toEqual(old);
     const changed = await store.update(old.cards[0]!.id, {
       expectedRevision: 1,

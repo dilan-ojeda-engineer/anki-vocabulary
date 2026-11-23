@@ -1,6 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  clearableCardIds,
+  clearCards,
+  readClearedCard,
+  readCoachCards,
+  restoreClearedCard,
+  writeCoachCards,
+} from './card-rows';
+import { withDatabase, writeDatabase } from './database';
 import { savedCardSchema, workspaceSchema } from '../shared/card-import';
 import type { ImportPreview, Workspace } from '../shared/card-import';
 import { audioPlanSchema, extractAudioItems } from '../shared/audio-plan';
@@ -74,6 +81,83 @@ function audioPlanFor(card: Workspace['cards'][number]): AudioPlan {
     contentHash: card.contentHash,
     items: extractAudioItems(card.fields),
   });
+}
+
+/** Reads workspace.json from any earlier version (1 to 4) as version 4. Used once by the database import. */
+export function parseLegacyWorkspace(raw: unknown): Workspace {
+  const old = workspaceV1Schema.safeParse(raw);
+  const older = workspaceV2Schema.safeParse(raw);
+  const previous = workspaceV3Schema.safeParse(raw);
+  const migrated = old.success
+    ? old.data.cards.map((card) => ({
+        ...card,
+        originalFields: card.fields,
+        included: true,
+        revision: 1,
+      }))
+    : older.success
+      ? older.data.cards
+      : null;
+  const workspace = migrated
+    ? workspaceSchema.parse({
+        version: 4,
+        cards: migrated.map((card) => ({
+          ...card,
+          contentHash: contentHash(card.fields),
+          approval: null,
+          audioSelection: null,
+        })),
+      })
+    : previous.success
+      ? workspaceSchema.parse({
+          version: 4,
+          cards: previous.data.cards.map((card) => ({
+            ...card,
+            audioSelection: null,
+          })),
+        })
+      : workspaceSchema.parse(raw);
+  return workspace;
+}
+
+/** Checks saved cards and fails closed on anything inconsistent. */
+function verifyWorkspace(workspace: Workspace): Workspace {
+  const ids = new Set<string>();
+  for (const card of workspace.cards) {
+    fieldsSchema.parse(card.fields);
+    fieldsSchema.parse(card.originalFields);
+    if (card.contentHash !== contentHash(card.fields))
+      throw new Error('Saved card content hash does not match.');
+    if (
+      card.approval &&
+      (card.approval.revision !== card.revision ||
+        card.approval.contentHash !== card.contentHash ||
+        !card.included)
+    )
+      throw new Error('Saved card approval does not match current revision.');
+    if (card.audioSelection) {
+      if (
+        !card.approval ||
+        card.audioSelection.revision !== card.revision ||
+        card.audioSelection.contentHash !== card.contentHash
+      )
+        throw new Error('Saved audio selection is stale.');
+      const allowed = new Set(
+        extractAudioItems(card.fields)
+          .filter((item) => item.status !== 'invalid')
+          .map((item) => item.placementId),
+      );
+      const selected = card.audioSelection.placementIds;
+      if (
+        new Set(selected).size !== selected.length ||
+        selected.some((placementId) => !allowed.has(placementId))
+      )
+        throw new Error('Saved audio selection is invalid.');
+    }
+    if (ids.has(card.id)) throw new Error('Duplicate saved card identity.');
+    ids.add(card.id);
+  }
+  return workspace;
 }
 
 export class WorkspaceStore {
@@ -167,90 +251,7 @@ export class WorkspaceStore {
   }
 
   async read(): Promise<Workspace> {
-    try {
-      const raw: unknown = JSON.parse(
-        await readFile(join(this.directory, 'workspace.json'), 'utf8'),
-      );
-      const old = workspaceV1Schema.safeParse(raw);
-      const older = workspaceV2Schema.safeParse(raw);
-      const previous = workspaceV3Schema.safeParse(raw);
-      const migrated = old.success
-        ? old.data.cards.map((card) => ({
-            ...card,
-            originalFields: card.fields,
-            included: true,
-            revision: 1,
-          }))
-        : older.success
-          ? older.data.cards
-          : null;
-      const workspace = migrated
-        ? workspaceSchema.parse({
-            version: 4,
-            cards: migrated.map((card) => ({
-              ...card,
-              contentHash: contentHash(card.fields),
-              approval: null,
-              audioSelection: null,
-            })),
-          })
-        : previous.success
-          ? workspaceSchema.parse({
-              version: 4,
-              cards: previous.data.cards.map((card) => ({
-                ...card,
-                audioSelection: null,
-              })),
-            })
-          : workspaceSchema.parse(raw);
-      const ids = new Set<string>();
-      for (const card of workspace.cards) {
-        fieldsSchema.parse(card.fields);
-        fieldsSchema.parse(card.originalFields);
-        if (card.contentHash !== contentHash(card.fields))
-          throw new Error('Saved card content hash does not match.');
-        if (
-          card.approval &&
-          (card.approval.revision !== card.revision ||
-            card.approval.contentHash !== card.contentHash ||
-            !card.included)
-        )
-          throw new Error(
-            'Saved card approval does not match current revision.',
-          );
-        if (card.audioSelection) {
-          if (
-            !card.approval ||
-            card.audioSelection.revision !== card.revision ||
-            card.audioSelection.contentHash !== card.contentHash
-          )
-            throw new Error('Saved audio selection is stale.');
-          const allowed = new Set(
-            extractAudioItems(card.fields)
-              .filter((item) => item.status !== 'invalid')
-              .map((item) => item.placementId),
-          );
-          const selected = card.audioSelection.placementIds;
-          if (
-            new Set(selected).size !== selected.length ||
-            selected.some((placementId) => !allowed.has(placementId))
-          )
-            throw new Error('Saved audio selection is invalid.');
-        }
-        if (ids.has(card.id)) throw new Error('Duplicate saved card identity.');
-        ids.add(card.id);
-      }
-      return workspace;
-    } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      )
-        return { version: 4, cards: [] };
-      throw error;
-    }
+    return verifyWorkspace(withDatabase(this.directory, readCoachCards));
   }
 
   async add(preview: ImportPreview, selected: number[]): Promise<Workspace> {
@@ -326,6 +327,62 @@ export class WorkspaceStore {
     return operation;
   }
 
+  /** How many sent cards can be cleared now. */
+  clearableCount(): number {
+    return withDatabase(this.directory, clearableCardIds).length;
+  }
+
+  /**
+   * Clear sent cards: deletes the app's copy of every clearable card's text
+   * and audio (docs/DATABASE.md). `keepAudio` lists audio still used elsewhere.
+   */
+  async clearSent(keepAudio: ReadonlySet<string>): Promise<number> {
+    const operation = this.pending.then(() =>
+      writeDatabase(this.directory, (db) => {
+        const ids = clearableCardIds(db);
+        clearCards(db, ids, keepAudio);
+        return ids.length;
+      }),
+    );
+    this.pending = operation.catch(() => undefined);
+    return operation;
+  }
+
+  /** Whether a card was cleared, with what is needed to bring it back. */
+  cleared(id: string) {
+    return withDatabase(this.directory, (db) => readClearedCard(db, id));
+  }
+
+  /** Brings a cleared card back as an unapproved draft holding the values read from Anki. */
+  async restoreCleared(id: string, fields: Record<string, unknown>) {
+    const operation = this.pending.then(async () => {
+      const cleared = this.cleared(id);
+      if (!cleared) throw new Error('Card is not cleared.');
+      const values = fieldsSchema.parse(fields);
+      writeDatabase(this.directory, (db) =>
+        restoreClearedCard(
+          db,
+          savedCardSchema.parse({
+            id,
+            profileVersion: cleared.profileVersion,
+            originalText: '',
+            originalFields: values,
+            fields: values,
+            included: true,
+            revision: cleared.revision,
+            contentHash: contentHash(values),
+            approval: null,
+            audioSelection: null,
+            importedAt: cleared.importedAt,
+          }),
+        ),
+      );
+      return this.read();
+    });
+    this.pending = operation.catch(() => undefined);
+    return operation;
+  }
+
   async approve(id: string, input: ApproveCardRequest): Promise<Workspace> {
     const operation = this.pending.then(async () => {
       const current = await this.read();
@@ -356,17 +413,18 @@ export class WorkspaceStore {
     return operation;
   }
 
+  /** Saves the cards that are new or changed, in one transaction. */
   private async write(next: Workspace): Promise<void> {
-    await mkdir(this.directory, { recursive: true });
-    const temporary = join(this.directory, `workspace-${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, JSON.stringify(next), {
-        encoding: 'utf8',
-        flag: 'wx',
-      });
-      await rename(temporary, join(this.directory, 'workspace.json'));
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    writeDatabase(this.directory, (db) => {
+      const saved = new Map(
+        readCoachCards(db).cards.map((card) => [card.id, JSON.stringify(card)]),
+      );
+      writeCoachCards(
+        db,
+        next.cards.filter(
+          (card) => saved.get(card.id) !== JSON.stringify(card),
+        ),
+      );
+    });
   }
 }

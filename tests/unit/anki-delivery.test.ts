@@ -1,4 +1,5 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
@@ -19,12 +20,12 @@ import {
 } from '../../src/server/anki-template';
 import { makeLegacyV1 } from '../helpers/legacy-note';
 import { createApiHandler } from '../../src/server/http';
+import { removeFolder } from '../helpers/temp';
+import { sql } from '../helpers/database';
 
 const folders: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((path) => removeFolder(path)));
 });
 async function setup(count = 1) {
   const directory = await mkdtemp(join(tmpdir(), 'anki-delivery-'));
@@ -318,10 +319,20 @@ it('reports unattempted cards after a mid-batch disconnect and recovers without 
 it('never overwrites colliding media', async () => {
   const { service, request, state, directory } = await setup();
   const preview = await service.prepare(request);
-  const manifest = JSON.parse(
-    await readFile(join(directory, 'delivery', 'delivery.json'), 'utf8'),
-  ) as { entries: { fields: Record<string, string> }[] };
-  const filename = manifest.entries[0]!.fields.AudioTarget!.slice(7, -1);
+  // The media name the app will use for the target clip.
+  const namespace = sql(
+    directory,
+    "SELECT value FROM settings WHERE key = 'delivery.namespace.english-coach'",
+  )[0]!.value;
+  const clip = sql(
+    directory,
+    `SELECT audio_files.key, audio_files.checksum, audio_files.format
+     FROM audio_clips JOIN audio_files ON audio_files.key = audio_clips.audio_key
+     WHERE audio_clips.placement_id = 'target' ORDER BY audio_clips.id DESC`,
+  )[0]!;
+  const filename = `av_${createHash('sha256')
+    .update(`${String(namespace)}:${String(clip.key)}:${String(clip.checksum)}`)
+    .digest('hex')}.${String(clip.format)}`;
   state.media.set(filename, Buffer.from('unrelated').toString('base64'));
   const result = await service.send(preview.previewId);
   expect(result.items[0]?.state).toBe('failed');

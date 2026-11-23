@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  coachNamespace,
+  readCoachReceipts,
+  writeCoachReceipts,
+} from './delivery-rows';
+import { dataRootOf, writeDatabase } from './database';
+import { digest } from './digest';
 import { z } from 'zod';
 import {
   AnkiConnectClient,
@@ -46,7 +51,10 @@ const recordSchema = deliveryItemSchema.extend({
   deckName: z.string(),
   modelId: z.string().nullable(),
   payloadHash: z.string(),
-  fields: z.record(z.string(), z.string()),
+  /** Hash of the field values written to Anki; the values themselves are not stored. */
+  fieldsHash: z.string(),
+  /** The values to write, only while a delivery is in progress (never saved). */
+  fields: z.record(z.string(), z.string()).optional(),
 });
 const manifestSchema = z.strictObject({
   version: z.literal(1),
@@ -452,7 +460,7 @@ export class DeliveryService {
                   {
                     noteType: { id: model.id },
                     deck: { id: preview.request.deckId },
-                    fields: entry.fields,
+                    fields: entry.fields ?? {},
                     tags: ['anki-vocabulary', model.layout.tag],
                     session: preview.collection.session,
                   },
@@ -596,6 +604,7 @@ export class DeliveryService {
       deckName,
       modelId,
       payloadHash,
+      fieldsHash: digest(fields),
       fields,
       state: 'pending',
       intent: 'create',
@@ -915,46 +924,23 @@ export class DeliveryService {
     else manifest.entries[index] = entry;
   }
   private async manifest(): Promise<Manifest> {
-    try {
-      const data = manifestSchema.parse(
-        JSON.parse(
-          await readFile(join(this.directory, 'delivery.json'), 'utf8'),
-        ),
-      );
-      if (
-        new Set(data.entries.map((entry) => entry.id)).size !==
-        data.entries.length
-      )
-        throw new DeliveryError('Duplicate saved delivery identity.');
-      return data;
-    } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      ) {
-        const data: Manifest = {
-          version: 1,
-          namespace: randomUUID(),
-          entries: [],
-        };
-        await this.save(data);
-        return data;
-      }
-      throw error;
-    }
+    const data = manifestSchema.parse(
+      writeDatabase(dataRootOf(this.directory), (db) => ({
+        version: 1,
+        namespace: coachNamespace(db),
+        entries: readCoachReceipts(db),
+      })),
+    );
+    if (
+      new Set(data.entries.map((entry) => entry.id)).size !==
+      data.entries.length
+    )
+      throw new DeliveryError('Duplicate saved delivery identity.');
+    return data;
   }
   private async save(manifest: Manifest) {
-    await mkdir(this.directory, { recursive: true });
-    const path = join(this.directory, `${randomUUID()}.tmp`);
-    try {
-      await writeFile(path, JSON.stringify(manifestSchema.parse(manifest)), {
-        flag: 'wx',
-      });
-      await rename(path, join(this.directory, 'delivery.json'));
-    } finally {
-      await rm(path, { force: true });
-    }
+    writeDatabase(dataRootOf(this.directory), (db) =>
+      writeCoachReceipts(db, manifestSchema.parse(manifest).entries),
+    );
   }
 }

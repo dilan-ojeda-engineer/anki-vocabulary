@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
@@ -16,13 +16,13 @@ import { createApiHandler } from '../../src/server/http';
 import { planNoteAudio } from '../../src/shared/note-audio-plan';
 import { layoutV1, layoutV2 } from '../../src/server/anki-template';
 import { makeLegacyV1 } from '../helpers/legacy-note';
+import { removeFolder } from '../helpers/temp';
+import { sql } from '../helpers/database';
 
 const folders: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(
-    folders.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((path) => removeFolder(path)));
 });
 async function setup() {
   const directory = await mkdtemp(join(tmpdir(), 'anki-note-update-'));
@@ -648,11 +648,10 @@ it('reconciles a lost update response after restart without resending the patch'
   expect((await restarted.status()).items[0]!.state).toBe('ambiguous');
   expect((await restarted.reconcile(preview.previewId)).state).toBe('complete');
   expect(state.updateCount).toBe(1);
-  const raw = await readFile(
-    join(directory, 'delivery', 'updates.json'),
-    'utf8',
-  );
+  // Saved updates hold hashes only: no session and no field values.
+  const raw = JSON.stringify(sql(directory, 'SELECT * FROM note_updates'));
   expect(raw).not.toContain(state.session);
+  expect(raw).not.toContain(String(next.fields.meaning));
 });
 
 it('requires explicit reconciliation before retrying an update not observed in Anki', async () => {
@@ -850,4 +849,80 @@ it('loads and updates a legacy v1 note in place, keeping its layout', async () =
   expect(legacy.fields.AvRevision).toBe(String(next.revision));
   // No migration: updating never creates or switches note types.
   expect(state.calls.slice(callsBefore)).not.toContain('noteTypes.create');
+});
+
+it('clears a sent card’s text and audio, keeps its receipt, and brings it back from Anki to update', async () => {
+  const {
+    service,
+    workspace,
+    card,
+    state,
+    noteId,
+    directory,
+    delivery,
+    edited,
+  } = await setup();
+  expect(workspace.clearableCount()).toBe(1);
+  expect(await workspace.clearSent(new Set())).toBe(1);
+  // The app's copy is gone; the receipt and the target stay.
+  expect((await workspace.read()).cards).toEqual([]);
+  for (const table of [
+    'card_field_values',
+    'approvals',
+    'audio_selections',
+    'audio_clips',
+    'audio_files',
+  ])
+    expect(sql(directory, `SELECT COUNT(*) AS n FROM ${table}`)[0]!.n).toBe(0);
+  expect(sql(directory, 'SELECT target, original_text FROM cards')).toEqual([
+    { target: 'awkward', original_text: null },
+  ]);
+  expect((await delivery.status()).items[0]).toMatchObject({
+    state: 'complete',
+    noteId,
+  });
+  expect(workspace.clearableCount()).toBe(0);
+
+  // Loading the note reads it back from Anki; its audio plays from Anki.
+  const loaded = await service.load('2', noteId);
+  expect(loaded.fields).toEqual(card.fields);
+  expect(loaded.audio).toHaveLength(2);
+  const played = await service.media(loaded.audio[0]!.url.split('/').at(-1)!);
+  expect(played?.bytes.length).toBeGreaterThan(0);
+  const restored = (await workspace.read()).cards[0]!;
+  expect(restored).toMatchObject({
+    id: card.id,
+    fields: card.fields,
+    revision: card.revision,
+    approval: null,
+  });
+
+  // The restored draft updates the same note in place.
+  const next = await edited();
+  const preview = await service.prepare({
+    loadId: loaded.loadId,
+    card: {
+      id: next.id,
+      revision: next.revision,
+      contentHash: next.contentHash,
+    },
+    mode: 'content',
+  });
+  expect((await service.send(preview.previewId)).state).toBe('complete');
+  expect(state.notes).toHaveLength(1);
+  expect(state.updateCount).toBe(1);
+});
+
+it('never clears a card with unsent edits', async () => {
+  const { workspace, card, directory } = await setup();
+  await workspace.update(card.id, {
+    expectedRevision: card.revision,
+    fields: { ...card.fields, meaning: 'Changed but not sent.' },
+    included: true,
+  });
+  expect(workspace.clearableCount()).toBe(0);
+  expect(await workspace.clearSent(new Set())).toBe(0);
+  expect(
+    sql(directory, 'SELECT COUNT(*) AS n FROM card_field_values')[0]!.n,
+  ).toBeGreaterThan(0);
 });

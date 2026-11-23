@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dataRootOf } from '../../src/server/database';
+import { digest } from '../../src/server/digest';
+import { tamper } from './database';
 import { ankiFields, layoutV1, layoutV2 } from '../../src/server/anki-template';
 import type { Workspace } from '../../src/shared/card-import';
 import type { fakeAnki } from './fake-anki';
@@ -12,7 +13,7 @@ type FakeState = ReturnType<typeof fakeAnki>['state'];
  * created them, and points its saved receipt there. The collection is left
  * with only the v1 note type, like a collection from before AV-037.
  */
-export async function makeLegacyV1(
+export function makeLegacyV1(
   state: FakeState,
   deliveryDirectory: string,
   card: Workspace['cards'][number],
@@ -38,19 +39,15 @@ export async function makeLegacyV1(
   note.noteType = { id: legacy.id, name: legacy.name };
   note.tags = ['anki-vocabulary', layoutV1.tag];
 
-  const path = join(deliveryDirectory, 'delivery.json');
-  const manifest = JSON.parse(await readFile(path, 'utf8')) as {
-    entries: Record<string, unknown>[];
-  };
-  for (const entry of manifest.entries)
-    if (entry.id === card.id)
-      Object.assign(entry, {
-        modelId: legacy.id,
-        fields: note.fields,
-        payloadHash: createHash('sha256')
-          .update(JSON.stringify(note.fields))
-          .digest('hex'),
-      });
-  await writeFile(path, JSON.stringify(manifest));
+  // Point the saved receipt at the legacy note, as AV-034 recorded it.
+  tamper(
+    dataRootOf(deliveryDirectory),
+    `UPDATE deliveries SET note_type_id = ?, fields_hash = ?, payload_hash = ?
+     WHERE card_id = ?`,
+    legacy.id,
+    digest(note.fields),
+    createHash('sha256').update(JSON.stringify(note.fields)).digest('hex'),
+    card.id,
+  );
   return note;
 }

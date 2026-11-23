@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
@@ -12,14 +12,12 @@ import { previewImport } from '../../src/server/card-import';
 import { createApiHandler } from '../../src/server/http';
 import { hasBlockingAudioFailure } from '../../src/shared/audio-generation';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
+import { removeFolder } from '../helpers/temp';
+import { tamper } from '../helpers/database';
 
 const folders: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders
-      .splice(0)
-      .map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
 });
 const configuration: SpeechProvider['configuration'] = {
   providerId: 'fake',
@@ -322,15 +320,15 @@ it('recovers deleted or corrupt media through an explicit retry', async () => {
     ...request,
     preflightId: preview.id,
   });
-  const path = join(
-    directory,
-    'audio',
-    'artifacts',
-    `${result.items[0]!.artifactKey}.wav`,
-  );
+  const key = result.items[0]!.artifactKey!;
   for (const corrupt of [false, true]) {
-    if (corrupt) await writeFile(path, Buffer.alloc(46));
-    else await rm(path);
+    if (corrupt)
+      tamper(
+        directory,
+        'UPDATE audio_files SET bytes = zeroblob(46) WHERE key = ?',
+        key,
+      );
+    else tamper(directory, 'DELETE FROM audio_files WHERE key = ?', key);
     expect(
       (await service.review(card.id, 1, card.contentHash)).items[0]?.audioState,
     ).toBe('failed');

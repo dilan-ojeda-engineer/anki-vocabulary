@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it } from 'vitest';
@@ -8,6 +8,8 @@ import {
   SpeechFailure,
 } from '../../src/server/audio-cache';
 import type { SpeechProvider } from '../../src/server/audio-cache';
+import { removeFolder } from '../helpers/temp';
+import { tamper } from '../helpers/database';
 
 const configuration: SpeechProvider['configuration'] = {
   providerId: 'fake',
@@ -36,9 +38,7 @@ function wave() {
 }
 const folders: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((path) => removeFolder(path)));
 });
 async function setup() {
   const directory = await mkdtemp(join(tmpdir(), 'anki-audio-cache-'));
@@ -86,7 +86,11 @@ it('deduplicates concurrent requests and recovers exact media after restart', as
   expect(await restarted.generate('Hello.', provider)).toEqual(first);
   expect(calls).toBe(1);
   expect((await restarted.read(first.key))?.bytes).toEqual(wave());
-  await writeFile(join(directory, `${first.key}.wav`), Buffer.alloc(46));
+  tamper(
+    directory,
+    'UPDATE audio_files SET bytes = zeroblob(46) WHERE key = ?',
+    first.key,
+  );
   await expect(restarted.read(first.key)).rejects.toThrow('integrity');
 });
 

@@ -4,6 +4,7 @@ import type { AppInfo } from '../../shared/local-web';
 import type { DeliveryItem } from '../../shared/delivery';
 import { getAppInfo, getDeliveryStatus } from './api';
 import { isApproved } from './cardStatus';
+import { ClearSentCards } from './ClearSentCards';
 import { ConnectionSettings } from './ConnectionSettings';
 import { readImportFormat, saveImportFormat } from './preferences';
 import { SpeechSettings } from './SpeechSettings';
@@ -99,10 +100,14 @@ function DataSettings({
   info,
   workspace,
   receipts,
+  active,
+  onCardsCleared,
 }: {
   info: AppInfo | null;
   workspace: Workspace | null;
   receipts: DeliveryItem[] | null;
+  active: boolean;
+  onCardsCleared: () => void;
 }) {
   const cards = workspace?.cards ?? [];
   const sent = receipts
@@ -128,9 +133,11 @@ function DataSettings({
         <dd>{sent ?? 'Unknown'}</dd>
       </dl>
       <p>
-        Read-only. Speech keys are stored separately with Windows encryption and
-        are never shown here.
+        Your data is saved in one database file, app.db, in this folder. Speech
+        keys are stored separately with Windows encryption and are never shown
+        here.
       </p>
+      <ClearSentCards active={active} onCleared={onCardsCleared} />
     </section>
   );
 }
@@ -194,6 +201,7 @@ export function SettingsView({
   blocked,
   onReconnect,
   onSpeechChanged,
+  onCardsCleared,
   workspace,
 }: {
   active: boolean;
@@ -202,6 +210,7 @@ export function SettingsView({
   blocked: boolean;
   onReconnect: () => void;
   onSpeechChanged: () => void;
+  onCardsCleared: () => void;
   workspace: Workspace | null;
 }) {
   const { info, receipts } = useSettingsData(active);
@@ -235,7 +244,13 @@ export function SettingsView({
       />
       <SpeechSettings onChanged={onSpeechChanged} />
       <CardsSettings />
-      <DataSettings info={info} workspace={workspace} receipts={receipts} />
+      <DataSettings
+        info={info}
+        workspace={workspace}
+        receipts={receipts}
+        active={active}
+        onCardsCleared={onCardsCleared}
+      />
       <ShortcutSettings />
       <AboutSettings info={info} />
     </>

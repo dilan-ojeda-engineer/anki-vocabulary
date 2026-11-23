@@ -331,6 +331,7 @@ export function App() {
               blocked={updateNavigationBlocked}
               onReconnect={() => void refresh()}
               onSpeechChanged={bumpAudio}
+              onCardsCleared={() => void retryWorkspace()}
               workspace={workspace}
             />
           </div>

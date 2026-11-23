@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MappedCardStore } from '../../src/server/mapped-card-store';
@@ -6,6 +6,7 @@ import { addNoteType, fakeAnki, wave, wordSentenceType } from './fake-anki';
 import type { SpeechFailure } from '../../src/server/audio-cache';
 import { noteTypeServices } from './api-server';
 import type { MappingField } from '../../src/shared/mappings';
+import { removeFolder } from './temp';
 
 /** The mapping the tests save for wordSentenceType (fake-anki.ts). */
 export const wordSentenceFields: MappingField[] = [
@@ -39,7 +40,7 @@ export async function mappedSetup() {
     mapping,
     cards,
     ...services,
-    cleanup: () => rm(directory, { recursive: true, force: true }),
+    cleanup: () => removeFolder(directory),
   };
 }
 

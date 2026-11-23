@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -14,6 +14,7 @@ import { SpeechSettingsService } from '../../src/server/speech-settings';
 import { SpeechAllowanceError } from '../../src/server/elevenlabs';
 import { createApiHandler } from '../../src/server/http';
 import type { AudioAllowance } from '../../src/server/audio-service';
+import { removeFolder } from '../helpers/temp';
 
 const key = 'fake_private_fixture_key_123';
 const replacement = 'fake_replacement_fixture_456';
@@ -25,9 +26,7 @@ const free: AudioAllowance = {
 };
 const folders: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((path) => removeFolder(path)));
 });
 
 // Test encryption only; production always uses Windows DPAPI with no fallback.

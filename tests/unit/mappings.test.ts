@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import { noteTypeListSchema } from '../../src/shared/note-types';
 import { addNoteType, fakeAnki, wordSentenceType } from '../helpers/fake-anki';
 import { noteTypeServices, startApi } from '../helpers/api-server';
 import { wordSentenceFields } from '../helpers/mapped-fixtures';
+import { removeFolder } from '../helpers/temp';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -66,7 +67,7 @@ it('accepts a complete mapping and explains each broken rule', () => {
 
 async function setup() {
   const directory = await mkdtemp(join(tmpdir(), 'mappings-'));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  cleanups.push(() => removeFolder(directory));
   const { client, state } = fakeAnki();
   const id = addNoteType(state, wordSentenceType);
   const noteTypes = new NoteTypeService(client);

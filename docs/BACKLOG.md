@@ -208,7 +208,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | Schema draft 1 proposed in [DATABASE.md](DATABASE.md) on November 22, 2026, awaiting the owner's review; implementation not started | Unassigned / Unassigned | AV-058 |
+| AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | In review; schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
 | AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Proposed, not started | Unassigned / Unassigned | AV-059 |
 | AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Proposed, not started | Unassigned / Unassigned | AV-060 |
 | AV-062 | Card fields shown dynamically from the note type's structure | P2 / cards | Proposed, not started | Unassigned / Unassigned | AV-060 |
@@ -221,6 +221,35 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 - **Real tables** for field values.
 - **Card content is temporary:** field values and audio are kept until the owner chooses **Clear sent cards**. After that, only the target value, the Anki note ID and hashes remain, and a cleared note is read back from Anki to change it. Clear sent cards is a new user-facing feature, so its manual section is written when it is built.
 ## Proposed UI redesign (Option B)
+
+**AV-059 evidence** (November 23, 2026, branch `feat/AV-059-sqlite-storage`, uncommitted when recorded). Ready for review, not Done.
+
+- **Built:**
+  - `database.ts` and migration 1 (identical to [DATABASE.md](DATABASE.md), checked by a unit test);
+  - the English Coach cards, audio clips, audio cache, delivery receipts, and note updates now stored in tables;
+  - preferences in `settings`, moved from browser storage once;
+  - voices and a default account per speech provider;
+  - a one-time import of the earlier files, kept as `*.imported`;
+  - **Clear sent cards** in **Settings › Data & storage**, with confirmation;
+  - loading a cleared note in **In Anki** restores it as a draft from Anki.
+- **Hash-only design:** receipts and updates keep no field values, and English Coach update recovery settles from hashes. Five `note_updates` columns were added to make that possible; DATABASE.md's Implementation notes lists every change from draft 1.
+- **Checks run:**
+  - `npm run check` passed: 267 unit tests, function coverage 95.8%. New tests cover:
+    - the schema and doc sync, and refusing a newer database;
+    - the import, including failing closed on a malformed file;
+    - failing closed on a damaged row;
+    - preferences, and the clear and preference routes;
+    - clearing a sent card and restoring it from Anki to update in place;
+    - never clearing unsent edits.
+  - The existing `npm run test:e2e:web` (45 browser tests) passed; no new browser tests were written (owner's instruction).
+  - The sandbox showed the new Settings section and imported its old files.
+- **Not run:**
+  - real Anki;
+  - real speech;
+  - the Electron tests;
+  - clearing in the browser (the sandbox had no sent cards);
+  - an independent review.
+- **Owner's real data:** the first start of `npm run dev:web` imports the owner's workspace into `app.db` and renames the old files `*.imported`.
 
 On November 14–15, 2026 the owner reviewed a walkthrough of the current single-page UI and several layout options in a private design canvas (<https://claude.ai/artifact/B2oPGe2LZX7eZ6WzrSsajJ>). The owner asked to draft backlog tasks from **Option B, the card workspace**: a navigation rail (Cards, In Anki, Settings), a fixed header (Anki status, destination deck, Import), a card list beside a card detail area (preview, fields, approval, and that card's audio), and a batch bar for batch audio and sending. The clickable mockup simulates behavior; it is design evidence, not an implementation or acceptance result.
 

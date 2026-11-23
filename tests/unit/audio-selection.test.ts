@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,7 @@ import { createApiHandler } from '../../src/server/http';
 import { WorkspaceStore } from '../../src/server/workspace';
 import { extractAudioItems } from '../../src/shared/audio-plan';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
+import { removeFolder } from '../helpers/temp';
 
 const fields = {
   ...englishCoachFieldsFixture,
@@ -19,11 +20,7 @@ const fields = {
 const folders: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders
-      .splice(0)
-      .map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
   await Promise.all(
     servers
       .splice(0)

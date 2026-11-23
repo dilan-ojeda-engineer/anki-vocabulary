@@ -1,10 +1,10 @@
 # Database — schema design
 
-**Version:** 0.1 (draft 1)
+**Version:** 0.2
 
 **Date:** November 22, 2026
 
-**Status:** Proposed under AV-059 for the owner's review. Design only: no code uses this schema yet. Implementation of AV-059 starts only after the owner accepts this design and approves the task.
+**Status:** Draft 1 approved by the owner on November 22, 2026, and implemented for review by AV-059 on November 23, 2026 for English Coach cards, audio, delivery, updates, speech voices, and preferences. The mapped note-type stores move in AV-060. Changes found while implementing are listed under Implementation notes.
 
 **Scope:** Where the local web app keeps its data once JSON files are retired: one SQLite file, `app.db`, in the data folder (`%LOCALAPPDATA%\AnkiVocabularyStudio` by default). It covers English Coach cards and cards for the owner's own note types, which share one set of tables, together with structure validation, audio, speech accounts, sending to Anki, updates, and preferences.
 
@@ -191,8 +191,8 @@ CREATE TABLE audio_selection_items (
 -- Shared: the same text and voice reuse one file. Replaces audio/artifacts.
 CREATE TABLE audio_files (
   key        TEXT PRIMARY KEY,       -- SHA-256 of text + voice
-  voice_id   TEXT NOT NULL REFERENCES voices (id),
-  text       TEXT NOT NULL,
+  voice_id   TEXT REFERENCES voices (id), -- NULL only for audio imported from before the database
+  text       TEXT,                   -- NULL only for audio imported from before the database
   format     TEXT NOT NULL CHECK (format IN ('mp3', 'wav')),
   checksum   TEXT NOT NULL,          -- SHA-256 of the bytes
   size       INTEGER NOT NULL CHECK (size > 0 AND size <= 20000000),
@@ -200,7 +200,8 @@ CREATE TABLE audio_files (
   created_at TEXT NOT NULL
 ) STRICT;
 
--- A card's clip for one placement and revision.
+-- A card's clip history: retries are added, never overwritten, and the latest
+-- record for a placement and revision counts. Its text and voice come from its file.
 CREATE TABLE audio_clips (
   id           INTEGER PRIMARY KEY,
   card_id      TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
@@ -211,9 +212,9 @@ CREATE TABLE audio_clips (
   request_key  TEXT NOT NULL,
   audio_key    TEXT REFERENCES audio_files (key), -- NULL until generated
   state        TEXT NOT NULL CHECK (state IN ('complete', 'failed', 'paused')),
-  error        TEXT,
-  UNIQUE (card_id, revision, placement_id, purpose)
+  error        TEXT
 ) STRICT;
+CREATE INDEX audio_clips_by_card ON audio_clips (card_id, placement_id);
 ```
 
 ### Sending and updating
@@ -221,9 +222,10 @@ CREATE TABLE audio_clips (
 These tables hold hashes, not field values.
 
 ```sql
--- The receipt: what was sent, where, and the outcome. Kept for good.
+-- The receipt: what was sent, where, and the outcome. Kept for good. No foreign
+-- key to cards: a receipt is kept even when its local card is missing.
 CREATE TABLE deliveries (
-  card_id        TEXT PRIMARY KEY REFERENCES cards (id),
+  card_id        TEXT PRIMARY KEY,
   anki_profile   TEXT NOT NULL,
   deck_id        TEXT NOT NULL,
   deck_name      TEXT NOT NULL,
@@ -252,16 +254,22 @@ CREATE TABLE delivered_anki_cards (
   PRIMARY KEY (card_id, anki_card_id)
 ) STRICT;
 
--- Every update of a note already in Anki.
+-- Every update of a note already in Anki; enough to settle an unconfirmed
+-- update after a restart without keeping any field values.
 CREATE TABLE note_updates (
   id           TEXT PRIMARY KEY,
-  card_id      TEXT NOT NULL REFERENCES cards (id),
+  card_id      TEXT NOT NULL,
   anki_profile TEXT NOT NULL,
+  deck_id      TEXT NOT NULL,
+  note_type_id TEXT NOT NULL,
   note_id      TEXT NOT NULL,
   revision     INTEGER NOT NULL,
   content_hash TEXT NOT NULL,
-  before_hash  TEXT NOT NULL,        -- the note in Anki just before the update
-  after_hash   TEXT NOT NULL,        -- what the update wrote
+  before_hash  TEXT NOT NULL,        -- the note and its cards in Anki just before the update
+  identity_hash TEXT NOT NULL,       -- card IDs, tags, and scheduling, which must not change
+  after_hash   TEXT NOT NULL,        -- the field values the update writes
+  payload_hash TEXT NOT NULL,        -- the receipt's payload after the update
+  audio_count  INTEGER NOT NULL DEFAULT 0,
   state        TEXT NOT NULL CHECK (state IN ('pending', 'writing', 'complete', 'ambiguous', 'conflict', 'not-applied')),
   reason       TEXT NOT NULL,
   created_at   TEXT NOT NULL,
@@ -327,3 +335,17 @@ Mapped data saved in the old role format (DEC-030) needs AV-060's structure chan
 1. **The `original` field values:** they are kept only to show what changed since import. If that view isn't needed, drop them and halve the draft rows.
 2. **The English Coach update snapshot:** today `delivery/updates.json` keeps a full copy of the note and its cards before each update. This draft keeps hashes only. Before AV-059 is built, confirm that nothing in `note-update-service.ts` needs the full copy.
 3. **Database size:** audio lives inside `app.db`. Clear sent cards keeps it small, and SQLite handles files of hundreds of megabytes without trouble.
+
+## Implementation notes (AV-059)
+
+Found while building AV-059 and reflected in the SQL above:
+
+- **One open connection per data folder.** Opening the file took about 140 ms on Windows, against about 0.1 ms for a write on an open connection, so `database.ts` keeps the connection open and the server closes it when it stops. The journal is WAL with `synchronous = NORMAL`: an app crash loses nothing; a power cut can lose the last write. That is safe here because sending always checks Anki before creating a note.
+- **Present-but-empty field values.** A row with `item = -1` and an empty value marks a field that is present but empty (null text or an empty list). An absent field has no rows. Saved values come back exactly, so content hashes still match.
+- **Voices** are identified by a hash of their exact speech configuration, so equal setups share one row. Each provider gets a default account the first time it is used (`default-<provider>`). Choosing between several accounts in the app is not built yet; the existing ElevenLabs key still lives in the credentials folder.
+- **`audio_files.voice_id` and `text` may be NULL** only for audio imported from before the database whose clip records did not name them (the mapped note-type clips).
+- **`audio_clips` has no unique constraint.** It is a history: a retry adds a record, and the latest record counts.
+- **No foreign key from `deliveries` or `note_updates` to `cards`.** A receipt must be kept, and reported, even when its local card is missing.
+- **`note_updates` has five more columns** (`deck_id`, `note_type_id`, `identity_hash`, `payload_hash`, `audio_count`). With them, an unconfirmed English Coach update is settled after a restart from hashes only. The full copy of the note is kept in memory only while a preview is open.
+- **Audio for a cleared card plays from Anki.** When the app no longer has a clip, it reads the audio from Anki's media, after checking the note's fields against the receipt's hash.
+- **A damaged audio file is replaced** when the same clip is generated again, as the earlier file cache did.

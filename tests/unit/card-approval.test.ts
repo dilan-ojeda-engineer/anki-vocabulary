@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,8 @@ import {
   WorkspaceStore,
 } from '../../src/server/workspace';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
+import { removeFolder } from '../helpers/temp';
+import { tamper } from '../helpers/database';
 
 const folders: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
@@ -20,11 +22,7 @@ const fields = {
   examples: [...englishCoachFieldsFixture.examples, 'The timing felt awkward.'],
 };
 afterEach(async () => {
-  await Promise.all(
-    folders
-      .splice(0)
-      .map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
   await Promise.all(
     servers
       .splice(0)
@@ -130,12 +128,11 @@ describe('AV-031 server-owned exact-revision approval', () => {
       }),
     ).toThrow('requires approval');
 
-    const file = join(directory, 'workspace.json');
-    const persisted = JSON.parse(await readFile(file, 'utf8')) as {
-      cards: { fields: Record<string, unknown> }[];
-    };
-    persisted.cards[0]!.fields.meaning = 'Tampered on disk.';
-    await writeFile(file, JSON.stringify(persisted));
+    tamper(
+      directory,
+      `UPDATE card_field_values SET value = 'Tampered on disk.'
+       WHERE field_name = 'meaning' AND version = 'current'`,
+    );
     await expect(new WorkspaceStore(directory).read()).rejects.toThrow(
       'content hash does not match',
     );
@@ -243,7 +240,10 @@ describe('AV-031 server-owned exact-revision approval', () => {
   });
 
   it('migrates a version-2 workspace without inventing approval', async () => {
-    const { directory, card } = await setup();
+    const { card } = await setup();
+    // A folder from before the database: the file is imported once.
+    const directory = await mkdtemp(join(tmpdir(), 'anki-approval-'));
+    folders.push(directory);
     const file = join(directory, 'workspace.json');
     const oldCard = { ...card };
     delete (oldCard as Partial<typeof card>).contentHash;
@@ -258,7 +258,8 @@ describe('AV-031 server-owned exact-revision approval', () => {
       contentHash: card.contentHash,
       approval: null,
     });
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(old);
+    // Kept as a backup, unchanged.
+    expect(JSON.parse(await readFile(`${file}.imported`, 'utf8'))).toEqual(old);
   });
 
   it('requires a trusted local mutation request and returns a stale conflict', async () => {

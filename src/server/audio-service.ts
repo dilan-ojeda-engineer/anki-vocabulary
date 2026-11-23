@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { insertCoachClip, readCoachClips } from './audio-rows';
+import { dataRootOf, withDatabase, writeDatabase } from './database';
 import { z } from 'zod';
 import {
   AudioCache,
@@ -32,8 +32,9 @@ const recordSchema = z.strictObject({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
-  text: z.string().min(1),
-  configuration: speechConfigurationSchema,
+  /** From the clip's audio file; null until generated. */
+  text: z.string().min(1).nullable(),
+  configuration: speechConfigurationSchema.nullable(),
   state: z.enum(['complete', 'failed', 'paused']),
   purpose: z.enum(['standard', 'replacement']).default('standard'),
   error: z.string().nullable(),
@@ -67,7 +68,7 @@ export class AudioService {
     private readonly readAllowance: () => Promise<AudioAllowance>,
     private readonly voiceName = 'Sarah',
   ) {
-    this.cache = new AudioCache(join(directory, 'artifacts'));
+    this.cache = new AudioCache(dataRootOf(directory));
   }
 
   private get provider(): SpeechProvider | null {
@@ -168,7 +169,6 @@ export class AudioService {
           ),
         );
         preflight.consumed = true;
-        const manifest = await this.readManifest();
         let paused = false;
         for (const item of items) {
           const requestKey = audioCacheKey(
@@ -226,8 +226,7 @@ export class AudioService {
                 record.error === 'quota' || record.error === 'configuration';
             }
           }
-          manifest.records.push(record);
-          await this.writeManifest(manifest);
+          await this.appendRecord(record);
         }
         return this.reviewCard(card);
       },
@@ -488,34 +487,15 @@ export class AudioService {
   }
 
   private async readManifest(): Promise<Manifest> {
-    try {
-      return manifestSchema.parse(
-        JSON.parse(await readFile(join(this.directory, 'audio.json'), 'utf8')),
-      );
-    } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      )
-        return { version: 1, records: [] };
-      throw error;
-    }
+    return manifestSchema.parse({
+      version: 1,
+      records: withDatabase(dataRootOf(this.directory), readCoachClips),
+    });
   }
 
-  private async writeManifest(manifest: Manifest) {
-    await mkdir(this.directory, { recursive: true });
-    const temporary = join(this.directory, `${randomUUID()}.tmp`);
-    try {
-      await writeFile(
-        temporary,
-        JSON.stringify(manifestSchema.parse(manifest)),
-        { flag: 'wx' },
-      );
-      await rename(temporary, join(this.directory, 'audio.json'));
-    } finally {
-      await rm(temporary, { force: true });
-    }
+  private async appendRecord(record: z.infer<typeof recordSchema>) {
+    writeDatabase(dataRootOf(this.directory), (db) =>
+      insertCoachClip(db, recordSchema.parse(record)),
+    );
   }
 }

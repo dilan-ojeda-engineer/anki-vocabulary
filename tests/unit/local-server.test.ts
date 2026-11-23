@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { startLocalWebServer } from '../../src/server/local-server';
 import { CredentialStore } from '../../src/server/credential-store';
 import { SpeechSettingsService } from '../../src/server/speech-settings';
 import { fakeAnki } from '../helpers/fake-anki';
+import { removeFolder } from '../helpers/temp';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -15,7 +16,7 @@ afterEach(async () => {
 
 async function start(port = 0) {
   const directory = await mkdtemp(join(tmpdir(), 'local-server-'));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  cleanups.push(() => removeFolder(directory));
   const unavailable = {
     available: false,
     encrypt: () => new Uint8Array(),

@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { ensureVoice, insertAudioFile, readAudioFile } from './audio-rows';
+import { withDatabase, writeDatabase } from './database';
 import { z } from 'zod';
 import { speechConfigurationSchema } from '../shared/contracts/speech';
 import type { SpeechConfiguration } from '../shared/contracts/speech';
@@ -68,54 +68,33 @@ function validateAudio(bytes: Uint8Array, format: 'mp3' | 'wav'): void {
 /** Server-only artifact cache. Call generation inside WorkspaceStore.withApprovedCard. */
 export class AudioCache {
   private readonly pending = new Map<string, Promise<CachedAudio>>();
-  constructor(private readonly directory: string) {}
+  /** Audio is stored in the database in the data folder (docs/DATABASE.md). */
+  constructor(private readonly dataDirectory: string) {}
 
   async read(
     key: string,
   ): Promise<{ record: CachedAudio; bytes: Uint8Array } | null> {
     if (!/^[a-f0-9]{64}$/.test(key))
       throw new Error('Invalid artifact identity.');
-    let raw: string;
-    try {
-      raw = await readFile(join(this.directory, `${key}.json`), 'utf8');
-    } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      )
-        return null;
-      throw error;
-    }
-    let record: CachedAudio;
-    try {
-      record = recordSchema.parse(JSON.parse(raw));
-    } catch {
-      throw new AudioIntegrityError('Artifact metadata integrity failure.');
-    }
-    if (record.key !== key)
-      throw new AudioIntegrityError('Artifact identity mismatch.');
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(join(this.directory, `${key}.${record.format}`));
-    } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      )
-        return null;
-      throw error;
-    }
-    if (bytes.length !== record.bytes || checksum(bytes) !== record.checksum)
+    const file = withDatabase(this.dataDirectory, (db) =>
+      readAudioFile(db, key),
+    );
+    if (!file) return null;
+    const bytes = Buffer.from(file.bytes);
+    if (bytes.length !== file.size || checksum(bytes) !== file.checksum)
       throw new AudioIntegrityError('Artifact integrity failure.');
     try {
-      validateAudio(bytes, record.format);
+      validateAudio(bytes, file.format);
     } catch {
       throw new AudioIntegrityError('Artifact media integrity failure.');
     }
+    const record = recordSchema.parse({
+      version: 1,
+      key,
+      checksum: file.checksum,
+      bytes: file.size,
+      format: file.format,
+    });
     return { record, bytes };
   }
 
@@ -143,13 +122,7 @@ export class AudioCache {
         bytes: bytes.length,
         format: configuration.format,
       });
-      await mkdir(this.directory, { recursive: true });
-      await this.atomicWrite(`${key}.${configuration.format}`, bytes);
-      // Metadata commits last; an interrupted media write is never a cache hit.
-      await this.atomicWrite(
-        `${key}.json`,
-        Buffer.from(JSON.stringify(record)),
-      );
+      this.save(record, bytes, text, configuration);
       return record;
     })();
     this.pending.set(key, operation);
@@ -210,19 +183,25 @@ export class AudioCache {
       bytes: bytes.length,
       format: provider.configuration.format,
     });
-    await mkdir(this.directory, { recursive: true });
-    await this.atomicWrite(`${key}.${record.format}`, bytes);
-    await this.atomicWrite(`${key}.json`, Buffer.from(JSON.stringify(record)));
+    this.save(record, bytes, text, provider.configuration);
     return record;
   }
 
-  private async atomicWrite(name: string, bytes: Uint8Array): Promise<void> {
-    const temporary = join(this.directory, `${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, bytes, { flag: 'wx' });
-      await rename(temporary, join(this.directory, name));
-    } finally {
-      await rm(temporary, { force: true });
-    }
+  private save(
+    record: CachedAudio,
+    bytes: Uint8Array,
+    text: string,
+    configuration: SpeechConfiguration,
+  ) {
+    writeDatabase(this.dataDirectory, (db) =>
+      insertAudioFile(db, {
+        key: record.key,
+        voiceId: ensureVoice(db, configuration),
+        text,
+        format: record.format,
+        checksum: record.checksum,
+        bytes,
+      }),
+    );
   }
 }

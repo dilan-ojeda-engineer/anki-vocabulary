@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { appInfoSchema, localWebStatusSchema } from '../../shared/local-web';
 import type { AppInfo, LocalWebStatus } from '../../shared/local-web';
 import { importPreviewSchema, workspaceSchema } from '../../shared/card-import';
@@ -58,6 +59,9 @@ import type {
   MappedCardUpdate,
   MappedImportRequest,
 } from '../../shared/mapped-cards';
+
+import { preferencesSchema } from '../../shared/preferences';
+import type { PreferencesUpdate } from '../../shared/preferences';
 
 let workspaceToken: string | null = null;
 
@@ -447,4 +451,28 @@ async function post(
     throw new Error('Workspace request failed.');
   }
   return response.json();
+}
+
+export async function getPreferences() {
+  const response = await fetch('/api/preferences', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Preferences are unavailable.');
+  workspaceToken = response.headers.get('x-workspace-token') ?? workspaceToken;
+  return preferencesSchema.parse(await response.json());
+}
+export async function savePreferences(change: PreferencesUpdate) {
+  return preferencesSchema.parse(await post('/api/preferences', change));
+}
+
+const clearableSchema = z.strictObject({ clearable: z.number().int().min(0) });
+const clearedSchema = z.strictObject({ cleared: z.number().int().min(0) });
+/** How many sent cards Clear sent cards would clear now. */
+export async function getClearableCount() {
+  const response = await fetch('/api/cards/clear', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Sent cards could not be counted.');
+  return clearableSchema.parse(await response.json()).clearable;
+}
+export async function clearSentCards() {
+  return clearedSchema.parse(
+    await post('/api/cards/clear', { confirmed: true }),
+  ).cleared;
 }

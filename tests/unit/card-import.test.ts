@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import { WorkspaceStore } from '../../src/server/workspace';
 import { createApiHandler } from '../../src/server/http';
 import { englishCoachFieldsFixture } from '../../src/shared/fixtures/workflow';
 import { cardText } from '../../src/shared/card-display';
+import { removeFolder } from '../helpers/temp';
+import { sql } from '../helpers/database';
 
 const fields = {
   ...englishCoachFieldsFixture,
@@ -19,11 +21,7 @@ const fields = {
 const folders: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
-  await Promise.all(
-    folders
-      .splice(0)
-      .map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
   await Promise.all(
     servers
       .splice(0)
@@ -105,9 +103,16 @@ describe('AV-029 import and offline workspace', () => {
     expect(recovered.cards).toHaveLength(1);
     expect(recovered.cards[0]?.fields).toEqual(fields);
     expect(recovered.cards[0]?.originalText).toBe(input.text);
+    // Saved once in the database, with its original values kept separately.
+    expect(sql(directory, 'SELECT id, target FROM cards')).toEqual([
+      { id: recovered.cards[0]!.id, target: fields.target },
+    ]);
     expect(
-      JSON.parse(await readFile(join(directory, 'workspace.json'), 'utf8')),
-    ).toEqual(recovered);
+      sql(
+        directory,
+        "SELECT COUNT(*) AS n FROM card_field_values WHERE version = 'original'",
+      )[0]!.n,
+    ).toBeGreaterThan(0);
   });
 
   it('validates official pasted headings and preserves the source', () => {

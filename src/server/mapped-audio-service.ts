@@ -10,6 +10,7 @@ import {
 import type { CachedAudio, SpeechProvider } from './audio-cache';
 import type { AudioAllowance } from './audio-service';
 import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
+import { dataRootOf } from './database';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard, MappedCardStore } from './mapped-card-store';
 import { mappedAudioPlan } from '../shared/mapped-cards';
@@ -85,7 +86,7 @@ export class MappedAudioService {
     this.providerSource = speech.provider;
     this.readAllowance = speech.readAllowance;
     this.voiceName = speech.voiceName ?? 'Sarah';
-    this.cache = new AudioCache(join(directory, 'artifacts'));
+    this.cache = new AudioCache(dataRootOf(directory));
     this.path = join(directory, 'mapped-audio.json');
   }
 
@@ -235,6 +236,16 @@ export class MappedAudioService {
       });
     }
     return clips;
+  }
+
+  /** Audio keys this service still uses; clearing English Coach cards keeps them. */
+  async audioKeys(): Promise<Set<string>> {
+    const manifest = await this.readManifest();
+    return new Set(
+      manifest.records.flatMap((record) =>
+        record.artifactKey ? [record.artifactKey] : [],
+      ),
+    );
   }
 
   /** A clip's bytes, only for clips this service recorded. */

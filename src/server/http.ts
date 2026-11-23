@@ -38,6 +38,9 @@ import {
   deliveryRequestSchema,
   deliveryConfirmSchema,
 } from '../shared/delivery';
+import { handlePreferenceRoute } from './preference-routes';
+import { handleClearRoute } from './clear-routes';
+import type { PreferencesStore } from './preferences';
 import {
   audioBatchRequestSchema,
   audioGenerateRequestSchema,
@@ -57,6 +60,9 @@ export function createApiHandler(options: {
   notes?: NoteUpdateService;
   noteTypes?: NoteTypeRouteOptions;
   mappedCards?: MappedCardRouteOptions;
+  preferences?: PreferencesStore;
+  /** Audio used outside English Coach cards; Clear sent cards keeps it. */
+  keepAudio?: () => Promise<ReadonlySet<string>>;
   info?: AppInfo;
 }) {
   return async (
@@ -74,6 +80,28 @@ export function createApiHandler(options: {
     const origin = request.headers.origin;
     if (origin && !options.expectedOrigins.has(origin)) {
       sendJson(response, 403, { error: 'origin-not-allowed' });
+      return true;
+    }
+    if (url.pathname === '/api/cards/clear') {
+      if (!options.workspace || !options.delivery)
+        sendJson(response, 503, { error: 'cards-unavailable' });
+      else
+        await handleClearRoute(request, response, {
+          workspace: options.workspace,
+          delivery: options.delivery,
+          keepAudio: options.keepAudio ?? (async () => new Set<string>()),
+          guard: options,
+        });
+      return true;
+    }
+    if (url.pathname === '/api/preferences') {
+      if (!options.preferences)
+        sendJson(response, 503, { error: 'preferences-unavailable' });
+      else
+        await handlePreferenceRoute(request, response, {
+          preferences: options.preferences,
+          guard: options,
+        });
       return true;
     }
     if (url.pathname.startsWith('/api/mapped-cards')) {

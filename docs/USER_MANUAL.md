@@ -1,8 +1,8 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.3
+**Manual version:** 1.4
 
-**Date:** November 22, 2026
+**Date:** November 23, 2026
 
 **Application version:** `0.1.0-dev.0` (local web app)
 
@@ -348,7 +348,7 @@ Use this to correct a note's text or replace an audio clip, while keeping the sa
 
 **Before you start:**
 
-- The note was sent by this app (old or new layout) and appears in the list from [section 13](#13-find-delivered-notes).
+- The note was sent by this app (old or new layout) and appears in the list from [section 13](#13-find-delivered-notes). If you cleared the card ([section 18](#18-cards-and-review-data-shortcuts-and-about)), loading the note brings it back as a draft with the values from Anki, and its current audio plays from Anki.
 - Any Anki editor window for this note is saved and closed.
 - If the note was edited directly in Anki, resolve that first ([section 15](#15-when-a-note-was-changed-in-anki)).
 - A speech key is needed only if you generate new audio.
@@ -430,7 +430,7 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 **Settings sections:**
 
 - **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _English Coach (built in), plus any note type you map in Note types_.
-- **Data & storage** (read-only): your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**. The speech key is never shown.
+- **Data & storage:** your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**. Everything is saved in one database file, `app.db`, in that folder. The speech key is never shown. This section also has **Clear sent cards** (below).
 - **Keyboard shortcuts:**
 
   | Keys         | Action                                   |
@@ -450,6 +450,15 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 ---
 
 ## Part 6 — Reference
+
+**Clear sent cards** (in **Data & storage**):
+
+Once cards are in Anki, the app no longer needs its own copy of their text and audio. Clearing deletes that copy; the notes in Anki keep everything.
+
+1. Check **Sent cards ready to clear**. A card counts only when it is in Anki exactly as it is in the app, with no update in progress, so unsent edits are never lost.
+2. Choose **Clear sent cards**, read the confirmation, and choose **Confirm clear**, or **Cancel**.
+
+**Result:** _Cleared N sent card(s). Their notes and audio in Anki are unchanged._ The cleared cards leave the **Cards** list. They still appear in **In Anki**, and the app still knows which note each one is, so it never sends them twice. To change a cleared card, load its note in **In Anki** ([section 14](#14-update-a-note-in-anki)): the app reads the note back from Anki as a new draft. The button is disabled with _No sent cards to clear._ when there is nothing to clear.
 
 ### 19. How your notes look in Anki
 
@@ -480,12 +489,14 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 ### 21. Privacy and your data
 
 - The app is available only on your own computer (`127.0.0.1`).
-- Cards, revisions, clips, and receipts are saved in your workspace folder (**Settings › Data & storage**).
+- Cards, revisions, clips, receipts, and preferences are saved in one database file, `app.db`, in your workspace folder (**Settings › Data & storage**). Earlier versions kept them in separate files; on first start the app moves them into `app.db` and keeps each old file, renamed with `.imported` at the end, as a backup.
+- After **Clear sent cards**, the app keeps only each sent card's first field, its Anki note ID, and fingerprints (hashes) of what it sent, not the text or audio.
 - The speech key is stored with Windows encryption in `%LOCALAPPDATA%\AnkiVocabularyStudioCredentials`, separately from the workspace. It is never shown or written to cards. Leave that folder out when you back up your workspace.
 - Only two outside services are contacted: Anki on your computer (through AnkiConnect), and ElevenLabs when you confirm audio generation or an account check.
 
 ### 22. Current limits
 
+- **Clear sent cards** clears English Coach cards. Cards for your own note types are not cleared yet; that follows when their storage moves into the database.
 - Besides English Coach, you can map your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Mapped cards are imported from JSON only, and the template preview cannot show scripts, media, hints, or type-in answers.
 - Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).

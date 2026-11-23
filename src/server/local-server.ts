@@ -20,6 +20,8 @@ import { MappedAudioService } from './mapped-audio-service';
 import { mappedAudioRoutes } from './mapped-audio-routes';
 import { MappedDeliveryService } from './mapped-delivery-service';
 import { MappedUpdateService } from './mapped-update-service';
+import { closeDatabase } from './database';
+import { PreferencesStore } from './preferences';
 import { createApiHandler } from './http';
 import { WorkspaceStore } from './workspace';
 import { AudioService } from './audio-service';
@@ -103,6 +105,8 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     delivery,
     notes,
     noteTypes: { noteTypes, preview, mappings },
+    preferences: new PreferencesStore(dataDirectory),
+    keepAudio: () => mappedAudio.audioKeys(),
     mappedCards: {
       cards: mappedCards,
       mappings,
@@ -178,6 +182,7 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     await new Promise<void>((resolveClose, reject) =>
       server.close((error) => (error ? reject(error) : resolveClose())),
     );
+    closeDatabase(dataDirectory);
   }
   return { url, stop };
 }

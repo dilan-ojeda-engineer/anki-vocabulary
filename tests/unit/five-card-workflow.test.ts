@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -17,6 +17,7 @@ import { readAnkiStatus } from '../../src/server/anki-status';
 import { cardSchema } from '../../src/integrations/anki/schemas';
 import { fakeAnki, wave } from '../helpers/fake-anki';
 import { loadFixtureCards } from '../helpers/fixture-cards';
+import { removeFolder } from '../helpers/temp';
 
 const folders: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
@@ -26,9 +27,7 @@ afterEach(async () => {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
-  await Promise.all(
-    folders.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((path) => removeFolder(path)));
 });
 
 it('completes the five-card workflow offline, resumes a partial batch after restart, and explicitly delivers and updates without duplicates', async () => {
