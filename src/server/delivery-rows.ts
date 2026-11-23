@@ -136,6 +136,7 @@ export function readCoachUpdates(db: Database): CoachUpdate[] {
     .prepare(
       `SELECT note_updates.*, cards.target FROM note_updates
        LEFT JOIN cards ON cards.id = note_updates.card_id
+       WHERE note_updates.structure_id IS NULL
        ORDER BY note_updates.created_at, note_updates.rowid`,
     )
     .all() as Record<string, unknown>[];

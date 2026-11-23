@@ -1,10 +1,10 @@
 # Database — schema design
 
-**Version:** 0.2
+**Version:** 0.3
 
 **Date:** November 22, 2026
 
-**Status:** Draft 1 approved by the owner on November 22, 2026, and implemented for review by AV-059 on November 23, 2026 for English Coach cards, audio, delivery, updates, speech voices, and preferences. The mapped note-type stores move in AV-060. Changes found while implementing are listed under Implementation notes.
+**Status:** Draft 1 approved by the owner on November 22, 2026, and implemented for review by AV-059 on November 23, 2026 for English Coach cards, audio, delivery, updates, speech voices, and preferences. AV-060 (November 23, 2026, for review) moved the note-type structures, cards, audio clips, receipts, and updates into the same tables and added migration 2. Changes found while implementing are listed under Implementation notes.
 
 **Scope:** Where the local web app keeps its data once JSON files are retired: one SQLite file, `app.db`, in the data folder (`%LOCALAPPDATA%\AnkiVocabularyStudio` by default). It covers English Coach cards and cards for the owner's own note types, which share one set of tables, together with structure validation, audio, speech accounts, sending to Anki, updates, and preferences.
 
@@ -278,6 +278,13 @@ CREATE TABLE note_updates (
 CREATE INDEX note_updates_by_card ON note_updates (card_id, created_at);
 ```
 
+**Migration 2 (AV-060).** An update of a card for one of your own note types records the structure version it wrote, so a lost reply can be settled against the right fields. English Coach updates leave it NULL.
+
+```sql
+ALTER TABLE note_updates
+  ADD COLUMN structure_id TEXT REFERENCES note_type_structures (id);
+```
+
 ## Rules the schema supports
 
 - **Edited in Anki:** the app hashes the note's current managed values in Anki and compares the result with `deliveries.fields_hash`, or with the latest completed `note_updates.after_hash`. When they differ, the note shows **Edited in Anki** and is never overwritten.
@@ -328,7 +335,11 @@ On first start with `app.db`, the existing files are imported in one transaction
 | Browser preferences | `settings` (read once from the browser) |
 | `AnkiVocabularyStudioCredentials\elevenlabs.dpapi` | a `speech_accounts` row; the key itself stays encrypted outside the database |
 
-Mapped data saved in the old role format (DEC-030) needs AV-060's structure change first. How it is converted is decided there.
+The note-type files (`mappings.json`, `mapped-cards.json`, `audio/mapped-audio.json`, `delivery/mapped-delivery.json`) are imported by migration 2, inside its transaction, and renamed `*.imported` once it commits. They were saved in the old role format (DEC-030) and are converted ([DEC-031](DECISIONS.md#dec-031--structure-validation-instead-of-field-roles)):
+
+- an `audio` field voicing X becomes X with `needs_audio = 1` and `sound_field` = that field; other roles keep `required`;
+- list values become one line per entry, so content hashes are recomputed; approvals, audio choices, and clips of these cards are dropped (their audio files stay, so generating again reuses exact matches);
+- receipts keep `fields_hash` only, and a card unchanged since sending keeps counting as sent; an unconfirmed update becomes a `note_updates` row in state `writing`.
 
 ## Open points
 
@@ -349,3 +360,10 @@ Found while building AV-059 and reflected in the SQL above:
 - **`note_updates` has five more columns** (`deck_id`, `note_type_id`, `identity_hash`, `payload_hash`, `audio_count`). With them, an unconfirmed English Coach update is settled after a restart from hashes only. The full copy of the note is kept in memory only while a preview is open.
 - **Audio for a cleared card plays from Anki.** When the app no longer has a clip, it reads the audio from Anki's media, after checking the note's fields against the receipt's hash.
 - **A damaged audio file is replaced** when the same clip is generated again, as the earlier file cache did.
+
+## Implementation notes (AV-060)
+
+- **Note-type receipts compare by structure.** `deliveries.fields_hash` for a note-type card is the hash of the structure's fields in order, so a field added to the note type later doesn't make a note look edited. The **Edited in Anki** check and a lost reply are settled against the structure version recorded on the receipt or the update.
+- **An unconfirmed note-type update** is a `note_updates` row in state `writing` with `structure_id` set (migration 2). It ends as `complete` or `not-applied` when the app sees the note in Anki. Its `identity_hash` covers the note's card IDs and tags.
+- **Delivery namespace** for note-type media names is the setting `delivery.namespace.note-types`.
+- **Clear sent cards** still clears English Coach cards only. Audio files are deleted only when no clip of any card kind uses them.

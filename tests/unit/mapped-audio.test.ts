@@ -48,7 +48,7 @@ async function generateAll(
   return world.audio.generate(cardId, { ...ref, preflightId: preflight.id });
 }
 
-it('derives clips from the voiced target and example entries, in entry order', async () => {
+it('derives one clip per field that needs audio, in field order', async () => {
   const world = await setup();
   expect(
     mappedAudioPlan(world.mapping, world.card.fields).map((item) => [
@@ -57,9 +57,8 @@ it('derives clips from the voiced target and example entries, in entry order', a
       item.text,
     ]),
   ).toEqual([
-    ['3:0', 'Word audio', 'resilient'],
-    ['4:0', 'Sentence audio', 'She stayed resilient.'],
-    ['4:1', 'Sentence audio', 'Towns can be resilient.'],
+    ['0', 'Word audio', 'resilient'],
+    ['2', 'Sentence audio', 'She stayed resilient.\nTowns can be resilient.'],
   ]);
 });
 
@@ -72,7 +71,7 @@ it('generates only after an approved preflight, binds clips to the revision, and
     }),
   ).rejects.toThrow('approval');
   const preflight = await world.audio.prepare(world.card.id, world.ref);
-  expect(preflight).toMatchObject({ clipCount: 3, uncachedCharacters: 53 });
+  expect(preflight).toMatchObject({ clipCount: 2, uncachedCharacters: 54 });
   expect(world.speech.calls).toEqual([]);
   await expect(
     world.audio.generate(world.card.id, {
@@ -87,9 +86,8 @@ it('generates only after an approved preflight, binds clips to the revision, and
   expect(review.items.map((item) => item.state)).toEqual([
     'complete',
     'complete',
-    'complete',
   ]);
-  expect(world.speech.calls).toHaveLength(3);
+  expect(world.speech.calls).toHaveLength(2);
 
   // An edit clears approval; after re-approval only the changed entry is new.
   const edited = (
@@ -105,11 +103,11 @@ it('generates only after an approved preflight, binds clips to the revision, and
     (await world.audio.review(world.card.id, ref)).items.map(
       (item) => item.state,
     ),
-  ).toEqual(['missing', 'missing', 'missing']);
+  ).toEqual(['missing', 'missing']);
   const again = await world.audio.prepare(world.card.id, ref);
   expect(again.uncachedCharacters).toBe(0);
   await world.audio.generate(world.card.id, { ...ref, preflightId: again.id });
-  expect(world.speech.calls).toHaveLength(3);
+  expect(world.speech.calls).toHaveLength(2);
 });
 
 it('refuses a request the free allowance cannot cover, with no paid fallback', async () => {
@@ -142,7 +140,6 @@ it('pauses after a quota failure and keeps finished clips', async () => {
   expect(review.items.map((item) => [item.state, item.error])).toEqual([
     ['failed', 'quota'],
     ['paused', 'quota-or-configuration'],
-    ['paused', 'quota-or-configuration'],
   ]);
   const retried = await generateAll(world);
   expect(retried.items.every((item) => item.state === 'complete')).toBe(true);
@@ -164,18 +161,18 @@ it('delivers only selected, complete clips and validates the selection', async (
   await expect(
     world.audio.select(world.card.id, {
       ...world.ref,
-      placementIds: ['9:9'],
+      placementIds: ['9'],
     }),
   ).rejects.toThrow('Invalid audio selection.');
   await world.audio.select(world.card.id, {
     ...world.ref,
-    placementIds: ['4:1', '3:0'],
+    placementIds: ['2', '0'],
   });
   await generateAll(world);
   const clips = await approved();
   expect(clips.map((clip) => [clip.audioField, clip.placementId])).toEqual([
-    ['Word audio', '3:0'],
-    ['Sentence audio', '4:1'],
+    ['Word audio', '0'],
+    ['Sentence audio', '2'],
   ]);
   expect(await world.audio.media(clips[0]!.key)).not.toBeNull();
   expect(await world.audio.media('a'.repeat(64))).toBeNull();

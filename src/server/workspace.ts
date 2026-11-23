@@ -334,13 +334,13 @@ export class WorkspaceStore {
 
   /**
    * Clear sent cards: deletes the app's copy of every clearable card's text
-   * and audio (docs/DATABASE.md). `keepAudio` lists audio still used elsewhere.
+   * and audio (docs/DATABASE.md).
    */
-  async clearSent(keepAudio: ReadonlySet<string>): Promise<number> {
+  async clearSent(): Promise<number> {
     const operation = this.pending.then(() =>
       writeDatabase(this.directory, (db) => {
         const ids = clearableCardIds(db);
-        clearCards(db, ids, keepAudio);
+        clearCards(db, ids);
         return ids.length;
       }),
     );

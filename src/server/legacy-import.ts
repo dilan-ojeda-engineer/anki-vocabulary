@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { cardSchema, noteSchema } from '../integrations/anki/schemas';
 import { speechConfigurationSchema } from '../shared/contracts/speech';
-import { ensureVoice, insertAudioFile, insertCoachClip } from './audio-rows';
+import { ensureVoice, insertAudioFile, insertClip } from './audio-rows';
 import { writeCoachCards } from './card-rows';
 import { writeSetting } from './database';
 import type { Database } from './database';
@@ -17,9 +17,9 @@ import { parseLegacyWorkspace } from './workspace';
  * One-time import of the JSON files kept before the database (docs/DATABASE.md).
  * It runs inside the first migration's transaction: malformed data throws, so
  * nothing is half-imported. The files are renamed `*.imported` afterwards.
- * The mapped note-type files stay as they are until AV-060.
+ * The note-type files are imported by migration 2 (note-type-import.ts).
  */
-const files = {
+export const legacyFiles = {
   workspace: 'workspace.json',
   audio: join('audio', 'audio.json'),
   artifacts: join('audio', 'artifacts'),
@@ -139,7 +139,7 @@ function importArtifacts(
 function importClips(db: Database, clips: z.infer<typeof clipSchema>[]) {
   const known = db.prepare('SELECT 1 FROM audio_files WHERE key = ?');
   for (const clip of clips)
-    insertCoachClip(db, {
+    insertClip(db, {
       ...clip,
       // A clip whose file is gone shows as needing audio, as it did before.
       artifactKey:
@@ -191,11 +191,11 @@ export function importLegacyFiles(
   db: Database,
   dataDirectory: string,
 ): boolean {
-  const workspace = readJson(dataDirectory, files.workspace);
-  const audio = readJson(dataDirectory, files.audio);
-  const delivery = readJson(dataDirectory, files.delivery);
-  const updates = readJson(dataDirectory, files.updates);
-  const artifacts = join(dataDirectory, files.artifacts);
+  const workspace = readJson(dataDirectory, legacyFiles.workspace);
+  const audio = readJson(dataDirectory, legacyFiles.audio);
+  const delivery = readJson(dataDirectory, legacyFiles.delivery);
+  const updates = readJson(dataDirectory, legacyFiles.updates);
+  const artifacts = join(dataDirectory, legacyFiles.artifacts);
   if (workspace !== undefined) importCards(db, workspace);
   const clips =
     audio === undefined
@@ -205,13 +205,16 @@ export function importLegacyFiles(
   importClips(db, clips);
   if (delivery !== undefined) importDelivery(db, delivery);
   if (updates !== undefined) importUpdates(db, updates);
-  return Object.values(files).some((name) =>
+  return Object.values(legacyFiles).some((name) =>
     existsSync(join(dataDirectory, name)),
   );
 }
 
-/** Renames the imported files so they are kept as a backup but never read again. */
-export function finishLegacyImport(dataDirectory: string) {
+/** Renames imported files so they are kept as a backup but never read again. */
+export function keepAsBackup(
+  dataDirectory: string,
+  files: Readonly<Record<string, string>>,
+) {
   for (const name of Object.values(files)) {
     const path = join(dataDirectory, name);
     if (existsSync(path)) renameSync(path, `${path}.imported`);

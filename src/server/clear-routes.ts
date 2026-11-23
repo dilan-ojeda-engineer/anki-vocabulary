@@ -8,8 +8,6 @@ import type { WorkspaceStore } from './workspace';
 export type ClearRouteOptions = {
   workspace: WorkspaceStore;
   delivery: DeliveryService;
-  /** Audio still used outside English Coach cards, which clearing keeps. */
-  keepAudio: () => Promise<ReadonlySet<string>>;
   guard: MutationGuard;
 };
 
@@ -36,8 +34,8 @@ export async function handleClearRoute(
     return;
   }
   // Runs with sending and updating paused, so nothing in progress is cleared.
-  const cleared = await options.delivery.withDeliveryLock(async () =>
-    options.workspace.clearSent(await options.keepAudio()),
+  const cleared = await options.delivery.withDeliveryLock(() =>
+    options.workspace.clearSent(),
   );
   sendJson(response, 200, { cleared });
 }

@@ -1,31 +1,19 @@
-import { managedFields } from '../../shared/mapped-cards';
 import type { MappedCard, MappedFields } from '../../shared/mapped-cards';
 import type { Tone } from './StatusMessage';
 import type { MappedDeliveryItem } from '../../shared/mapped-delivery';
+import { textFields } from '../../shared/mappings';
 import type { Mapping } from '../../shared/mappings';
 
-/** Editor text per managed field; lists are one entry per line. */
+/** Editor text per text field, in field order. */
 export type MappedDraft = Record<string, string>;
 
-export const isListRole = (role: string) =>
-  role === 'list' || role === 'example';
-
-export function draftFrom(mapping: Mapping, fields: MappedFields): MappedDraft {
+/** The structure's text fields with their values; missing ones are empty. */
+export function draftFrom(
+  mapping: Mapping,
+  fields: Readonly<Record<string, string>>,
+): MappedFields {
   return Object.fromEntries(
-    managedFields(mapping).map((field) => {
-      const value = fields[field.name] ?? '';
-      return [field.name, Array.isArray(value) ? value.join('\n') : value];
-    }),
-  );
-}
-
-/** The draft as values to save: list fields split into entries. */
-export function fieldsFrom(mapping: Mapping, draft: MappedDraft): MappedFields {
-  return Object.fromEntries(
-    managedFields(mapping).map((field) => {
-      const text = draft[field.name] ?? '';
-      return [field.name, isListRole(field.role) ? text.split('\n') : text];
-    }),
+    textFields(mapping).map((field) => [field.name, fields[field.name] ?? '']),
   );
 }
 

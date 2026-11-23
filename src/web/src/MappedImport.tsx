@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ImportPreview } from '../../shared/card-import';
 import { mappedCardLabel } from '../../shared/mapped-cards';
 import type { MappedFields, MappedWorkspace } from '../../shared/mapped-cards';
+import { textFields } from '../../shared/mappings';
 import type { Mapping } from '../../shared/mappings';
 import {
   MappedRequestError,
@@ -14,11 +15,7 @@ import { DisabledReason, StatusMessage } from './StatusMessage';
 
 function placeholder(mapping: Mapping): string {
   const example = Object.fromEntries(
-    mapping.fields.flatMap((field) => {
-      if (!('required' in field)) return [];
-      const list = field.role === 'list' || field.role === 'example';
-      return [[field.name, list ? ['…', '…'] : '…']];
-    }),
+    textFields(mapping).map((field) => [field.name, '…']),
   );
   return JSON.stringify([example], null, 2);
 }

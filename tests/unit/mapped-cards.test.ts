@@ -1,7 +1,7 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { sql, tamper } from '../helpers/database';
 import { afterEach, expect, it } from 'vitest';
 import {
+  mappedAudioPlan,
   mappedCardLabel,
   mappedWorkspaceSchema,
   readMappedFields,
@@ -49,26 +49,30 @@ it('reads JSON keyed by field names and reports each problem per entry', async (
     [
       {
         path: '',
-        message: '“Word audio” is filled in by the app. Remove it.',
+        message: '“Word audio” holds sound filled in by the app. Remove it.',
       },
     ],
   ]);
-  // Entries are trimmed and blank lines dropped; empty optional fields stay.
+  // Text is trimmed and keeps its inner lines; empty optional fields stay.
   expect(preview.entries[0]!.fields).toEqual({
     Word: 'resilient',
     Definition: 'able to recover quickly',
-    Sentence: ['She stayed resilient.', 'Towns can be resilient.'],
+    Sentence: 'She stayed resilient.\nTowns can be resilient.',
+    Notes: '',
   });
   expect(
-    readMappedFields(world.mapping, { Word: 'x', Extra: 'y', Notes: 'z' })
-      .issues,
+    readMappedFields(world.mapping, {
+      Word: 'x',
+      Extra: 'y',
+      'Sentence audio': 'z',
+    }).issues,
   ).toEqual([
     '“Extra” is not a field of this note type.',
-    '“Notes” is not managed by the app. Remove it.',
+    '“Sentence audio” holds sound filled in by the app. Remove it.',
   ]);
-  expect(readMappedFields(world.mapping, { Sentence: 'one' }).issues).toEqual([
-    '“Sentence” must be a list of text entries.',
-  ]);
+  expect(readMappedFields(world.mapping, { Sentence: ['one'] }).issues).toEqual(
+    ['“Sentence” must be text.'],
+  );
   const invalid = await world.cards.previewImport({
     mappingId: world.mapping.id,
     text: '{',
@@ -98,15 +102,18 @@ it('saves only valid entries with their profile and mapping, and survives a rest
   expect(mappedCardLabel(world.mapping, card.fields)).toBe('resilient');
   const restarted = new MappedCardStore(world.directory, world.mappings);
   expect((await restarted.read()).cards).toEqual(saved.cards);
-  // English Coach cards are untouched: they live in workspace.json.
-  await expect(
-    readFile(join(world.directory, 'workspace.json'), 'utf8'),
-  ).rejects.toThrow();
+  // Stored in the database, next to English Coach cards but apart from them.
+  expect(
+    sql(world.directory, 'SELECT kind, structure_id, target FROM cards'),
+  ).toEqual([
+    { kind: 'note-type', structure_id: world.mapping.id, target: 'resilient' },
+    { kind: 'note-type', structure_id: world.mapping.id, target: 'thrive' },
+  ]);
 });
 
-it('hashes the mapping ID, fingerprint, and every managed field including empty ones', async () => {
+it('hashes the mapping ID, fingerprint, and every text field including empty ones', async () => {
   const world = await setup();
-  const fields = { Word: 'a', Definition: 'b', Sentence: [] };
+  const fields = { Word: 'a', Definition: 'b', Sentence: '', Notes: '' };
   const hash = mappedContentHash(world.mapping, fields);
   expect(
     mappedContentHash({ ...world.mapping, id: crypto.randomUUID() }, fields),
@@ -118,12 +125,12 @@ it('hashes the mapping ID, fingerprint, and every managed field including empty 
     ),
   ).not.toBe(hash);
   expect(
-    mappedContentHash(world.mapping, { ...fields, Sentence: ['c'] }),
+    mappedContentHash(world.mapping, { ...fields, Sentence: 'c' }),
   ).not.toBe(hash);
   expect(
     ankiFieldValues(
       world.mapping,
-      { ...fields, Sentence: ['<x>', 'y'] },
+      { ...fields, Sentence: '<x>\ny' },
       { 'Word audio': '[sound:a.mp3]' },
     ),
   ).toEqual({
@@ -134,6 +141,36 @@ it('hashes the mapping ID, fingerprint, and every managed field including empty 
     'Sentence audio': '',
     Notes: '',
   });
+  // "This field": the sound follows the field's text.
+  const own = {
+    ...world.mapping,
+    fields: world.mapping.fields.map((field) =>
+      field.name === 'Sentence' ? { ...field, soundField: null } : field,
+    ),
+  };
+  expect(
+    ankiFieldValues(
+      own,
+      { ...fields, Sentence: 'y' },
+      { Sentence: '[sound:s.mp3]' },
+    ),
+  ).toMatchObject({ Sentence: 'y [sound:s.mp3]', 'Sentence audio': '' });
+  expect(mappedAudioPlan(own, { ...fields, Sentence: 'y' })).toEqual([
+    {
+      placementId: '0',
+      audioField: 'Word audio',
+      sourceField: 'Word',
+      text: 'a',
+      characterCount: 1,
+    },
+    {
+      placementId: '2',
+      audioField: 'Sentence',
+      sourceField: 'Sentence',
+      text: 'y',
+      characterCount: 1,
+    },
+  ]);
 });
 
 it('approves the exact revision outside the browser, and an edit clears approval', async () => {
@@ -250,7 +287,7 @@ it('blocks a stale mapping, then moves prepared cards to the new one with approv
     fingerprint,
     fields: [
       ...wordSentenceFields,
-      { name: 'Picture', role: 'text', required: false },
+      { name: 'Picture', required: false, needsAudio: false, soundField: null },
     ],
   });
   const moved = await world.cards.move(world.mapping.id, next.id);
@@ -261,19 +298,17 @@ it('blocks a stale mapping, then moves prepared cards to the new one with approv
     fields: { ...card.fields, Picture: '' },
   });
   await expect(world.cards.move(next.id, next.id)).rejects.toThrow(
-    'newer mapping',
+    'newer structure',
   );
 });
 
 it('fails closed when a saved card was changed by hand', async () => {
   const world = await setup();
   await importTwo(world);
-  const path = join(world.directory, 'mapped-cards.json');
-  const file = mappedWorkspaceSchema.parse(
-    JSON.parse(await readFile(path, 'utf8')),
+  tamper(
+    world.directory,
+    "UPDATE card_field_values SET value = 'tampered' WHERE field_name = 'Word'",
   );
-  file.cards[0]!.fields.Word = 'tampered';
-  await writeFile(path, JSON.stringify(file));
   await expect(world.cards.read()).rejects.toThrow('content hash');
 });
 

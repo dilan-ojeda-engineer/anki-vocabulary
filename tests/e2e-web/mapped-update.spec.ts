@@ -10,7 +10,7 @@ async function generateAudio(page: Page) {
   await page.getByRole('button', { name: 'Confirm generation' }).click();
   await expect(
     page.getByRole('list', { name: 'Audio clips' }).getByText('Ready'),
-  ).toHaveCount(3);
+  ).toHaveCount(2);
 }
 
 test('updates a delivered mapped note in place and blocks notes edited in Anki', async ({

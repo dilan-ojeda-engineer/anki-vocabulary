@@ -85,7 +85,8 @@ function CardsSettings() {
       <dl className="settings-facts">
         <dt>Note type</dt>
         <dd>
-          English Coach (built in), plus any note type you map in Note types
+          English Coach (built in), plus any note type whose structure you save
+          in Note types
         </dd>
       </dl>
       <p>

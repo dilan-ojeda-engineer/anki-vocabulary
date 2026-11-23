@@ -1,76 +1,84 @@
 import { useState } from 'react';
-import { managedRoles, voicedRoles } from '../../shared/mappings';
-import type { FieldRole, Mapping } from '../../shared/mappings';
+import { mappingIssues, soundFields } from '../../shared/mappings';
+import type { Mapping, MappingField } from '../../shared/mappings';
 import type { NoteTypeInfo } from '../../shared/note-types';
 import { MappedRequestError, saveMapping } from './api';
-import { draftResult, initialRows, roleLabels } from './mappingDraft';
-import type { DraftRow } from './mappingDraft';
+import { changeRow, initialRows } from './mappingDraft';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 
-const roles = Object.keys(roleLabels) as FieldRole[];
 const saveReasonId = 'mapping-save-reason';
+const thisField = '';
 
-/** One field: its role, whether it is required, and what an audio field voices. */
+/** One field: Required, Needs audio, and where its sound goes. */
 function MappingRow({
   row,
   first,
-  sources,
+  holder,
+  choices,
   onChange,
 }: {
-  row: DraftRow;
+  row: MappingField;
   first: boolean;
-  sources: readonly string[];
-  onChange: (row: DraftRow) => void;
+  /** The field whose sound this field holds, if any. */
+  holder: string | null;
+  /** Fields that can hold this field's sound. */
+  choices: readonly string[];
+  onChange: (row: MappingField) => void;
 }) {
-  const managed = row.role !== '' && managedRoles.includes(row.role);
+  if (holder)
+    return (
+      <tr>
+        <th scope="row">{row.name}</th>
+        <td>—</td>
+        <td>—</td>
+        <td>Holds {holder}’s sound</td>
+      </tr>
+    );
   return (
     <tr>
       <th scope="row">{row.name}</th>
       <td>
-        <select
-          aria-label={`Role for ${row.name}`}
-          value={row.role}
-          onChange={(event) =>
-            onChange({ ...row, role: event.target.value as FieldRole | '' })
-          }
-        >
-          {row.role === '' ? <option value="">Choose a role…</option> : null}
-          {roles.map((role) => (
-            <option key={role} value={role}>
-              {roleLabels[role]}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td>
-        {managed ? (
-          <label>
-            <input
-              type="checkbox"
-              checked={row.required}
-              onChange={(event) =>
-                onChange({ ...row, required: event.target.checked })
-              }
-            />
-            Required{first ? ' (first field)' : ''}
-          </label>
-        ) : (
-          '—'
-        )}
-      </td>
-      <td>
-        {row.role === 'audio' ? (
-          <select
-            aria-label={`${row.name} voices`}
-            value={row.source}
+        <label>
+          <input
+            type="checkbox"
+            checked={row.required}
             onChange={(event) =>
-              onChange({ ...row, source: event.target.value })
+              onChange({ ...row, required: event.target.checked })
+            }
+          />
+          Required{first ? ' (first field)' : ''}
+        </label>
+      </td>
+      <td>
+        <label>
+          <input
+            type="checkbox"
+            checked={row.needsAudio}
+            onChange={(event) =>
+              onChange({ ...row, needsAudio: event.target.checked })
+            }
+          />
+          Needs audio
+        </label>
+      </td>
+      <td>
+        {row.needsAudio ? (
+          <select
+            aria-label={`Sound for ${row.name} goes in`}
+            value={row.soundField ?? thisField}
+            onChange={(event) =>
+              onChange({
+                ...row,
+                soundField: event.target.value || null,
+              })
             }
           >
-            <option value="">Choose a field…</option>
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                {source}
+            <option value={thisField}>
+              {first ? 'Choose a field…' : 'This field'}
+            </option>
+            {choices.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>
@@ -82,7 +90,23 @@ function MappingRow({
   );
 }
 
-/** Assigns a role to each field and saves the mapping in the app, not in Anki. */
+/** Fields that may hold `row`'s sound: any other field that is free. */
+function soundChoices(rows: readonly MappingField[], row: MappingField) {
+  return rows
+    .filter(
+      (other) =>
+        other.name !== row.name &&
+        !other.required &&
+        !other.needsAudio &&
+        !rows.some(
+          (item) =>
+            item !== row && item.needsAudio && item.soundField === other.name,
+        ),
+    )
+    .map((other) => other.name);
+}
+
+/** Sets what each field needs and saves the structure in the app, not in Anki. */
 export function MappingEditor({
   noteType,
   previous,
@@ -91,7 +115,7 @@ export function MappingEditor({
   onCancel,
 }: {
   noteType: NoteTypeInfo;
-  /** The newest saved mapping, used to fill in roles by field name. */
+  /** The newest saved structure, used to keep settings by field name. */
   previous: Mapping | null;
   stale: boolean;
   onSaved: (mapping: Mapping) => void;
@@ -102,10 +126,8 @@ export function MappingEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { fields, issues } = draftResult(noteType.fields, rows);
-  const sources = rows
-    .filter((row) => row.role !== '' && voicedRoles.includes(row.role))
-    .map((row) => row.name);
+  const issues = mappingIssues(noteType.fields, rows);
+  const sound = soundFields(rows);
 
   async function save() {
     setBusy(true);
@@ -115,14 +137,14 @@ export function MappingEditor({
         await saveMapping({
           noteTypeId: noteType.id,
           fingerprint: noteType.fingerprint,
-          fields,
+          fields: rows,
         }),
       );
     } catch (failure) {
       setError(
         failure instanceof MappedRequestError
           ? failure.message
-          : 'The mapping could not be saved. Check that Anki is running, then try again.',
+          : 'The structure could not be saved. Check that Anki is running, then try again.',
       );
     } finally {
       setBusy(false);
@@ -131,27 +153,27 @@ export function MappingEditor({
 
   return (
     <section aria-labelledby="mapping-heading">
-      <h2 id="mapping-heading">What each field means</h2>
+      <h2 id="mapping-heading">What each field needs</h2>
       {stale ? (
         <StatusMessage
           notice={{
             tone: 'warning',
-            text: 'This note type changed in Anki. Roles are filled in from the old mapping where field names still match. Review every row and save a new mapping version; cards using the old version stay blocked until then.',
+            text: 'Changed in Anki – review. Settings are kept for fields whose names still match; other fields start unticked. Check every row and save a new structure version; cards using the old version stay blocked until then.',
           }}
         />
       ) : null}
       <p className="card-meta">
-        The app never guesses a role from a field’s name. Every field needs one
-        role. Saving changes nothing in Anki.
+        Cards are checked against these settings. A field that needs audio gets
+        one sound clip, in the field you choose. Saving changes nothing in Anki.
       </p>
       <div className="table-scroll">
         <table className="mapping-table">
           <thead>
             <tr>
               <th scope="col">Field</th>
-              <th scope="col">Role</th>
               <th scope="col">Required</th>
-              <th scope="col">Audio for</th>
+              <th scope="col">Needs audio</th>
+              <th scope="col">Sound goes in</th>
             </tr>
           </thead>
           <tbody>
@@ -160,17 +182,23 @@ export function MappingEditor({
                 key={row.name}
                 row={row}
                 first={index === 0}
-                sources={sources}
-                onChange={(next) =>
-                  setRows(rows.map((item, at) => (at === index ? next : item)))
+                holder={
+                  sound.has(row.name)
+                    ? (rows.find(
+                        (item) =>
+                          item.needsAudio && item.soundField === row.name,
+                      )?.name ?? null)
+                    : null
                 }
+                choices={soundChoices(rows, row)}
+                onChange={(next) => setRows(changeRow(rows, index, next))}
               />
             ))}
           </tbody>
         </table>
       </div>
       {issues.length ? (
-        <ul className="mapping-issues" aria-label="Mapping checks">
+        <ul className="mapping-issues" aria-label="Structure checks">
           {issues.map((issue) => (
             <li key={issue}>{issue}</li>
           ))}
@@ -187,7 +215,7 @@ export function MappingEditor({
           aria-describedby={issues.length ? saveReasonId : undefined}
           onClick={() => void save()}
         >
-          {previous ? 'Save new mapping version' : 'Save mapping'}
+          {previous ? 'Save new structure version' : 'Save structure'}
         </button>
         <button type="button" className="secondary" onClick={onCancel}>
           Cancel

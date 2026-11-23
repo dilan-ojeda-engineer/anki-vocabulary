@@ -11,12 +11,12 @@ test('sends approved mapped cards as tagged notes after an explicit confirmation
   addNoteType(world.anki, wordSentenceType);
   await importAndApproveMapped(page, wordSentenceJson);
   await page
-    .getByRole('button', { name: 'Generate 3 missing clip(s)' })
+    .getByRole('button', { name: 'Generate 2 missing clip(s)' })
     .click();
   await page.getByRole('button', { name: 'Confirm generation' }).click();
   await expect(
     page.getByRole('list', { name: 'Audio clips' }).getByText('Ready'),
-  ).toHaveCount(3);
+  ).toHaveCount(2);
 
   const send = page.getByRole('button', { name: 'Send ready cards' });
   await expect(send).toBeDisabled();

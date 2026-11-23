@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { insertCoachClip, readCoachClips } from './audio-rows';
+import { insertClip, readClips } from './audio-rows';
 import { dataRootOf, withDatabase, writeDatabase } from './database';
 import { z } from 'zod';
 import {
@@ -489,13 +489,15 @@ export class AudioService {
   private async readManifest(): Promise<Manifest> {
     return manifestSchema.parse({
       version: 1,
-      records: withDatabase(dataRootOf(this.directory), readCoachClips),
+      records: withDatabase(dataRootOf(this.directory), (db) =>
+        readClips(db, 'english-coach'),
+      ),
     });
   }
 
   private async appendRecord(record: z.infer<typeof recordSchema>) {
     writeDatabase(dataRootOf(this.directory), (db) =>
-      insertCoachClip(db, recordSchema.parse(record)),
+      insertClip(db, recordSchema.parse(record)),
     );
   }
 }

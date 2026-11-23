@@ -68,7 +68,7 @@ export function MappedCardList({
                   <span className="card-row-title">
                     {mapping
                       ? mappedCardLabel(mapping, card.fields)
-                      : 'Unknown mapping'}
+                      : 'Unknown structure'}
                   </span>
                   <span className="card-row-status">
                     <span className={`stage-badge ${stage.tone}`}>

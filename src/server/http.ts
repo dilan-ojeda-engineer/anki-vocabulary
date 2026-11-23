@@ -61,8 +61,6 @@ export function createApiHandler(options: {
   noteTypes?: NoteTypeRouteOptions;
   mappedCards?: MappedCardRouteOptions;
   preferences?: PreferencesStore;
-  /** Audio used outside English Coach cards; Clear sent cards keeps it. */
-  keepAudio?: () => Promise<ReadonlySet<string>>;
   info?: AppInfo;
 }) {
   return async (
@@ -89,7 +87,6 @@ export function createApiHandler(options: {
         await handleClearRoute(request, response, {
           workspace: options.workspace,
           delivery: options.delivery,
-          keepAudio: options.keepAudio ?? (async () => new Set<string>()),
           guard: options,
         });
       return true;

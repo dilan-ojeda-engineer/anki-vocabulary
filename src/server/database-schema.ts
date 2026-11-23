@@ -186,4 +186,9 @@ CREATE TABLE note_updates (
 ) STRICT;
 CREATE INDEX note_updates_by_card ON note_updates (card_id, created_at);
 `,
+  // 2 (AV-060): an update of a note-type card records the structure version it wrote.
+  `
+ALTER TABLE note_updates
+  ADD COLUMN structure_id TEXT REFERENCES note_type_structures (id);
+`,
 ];

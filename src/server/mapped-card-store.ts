@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import {
-  managedFields,
   mappedWorkspaceSchema,
   missingRequired,
   readMappedFields,
@@ -14,8 +12,11 @@ import type {
   MappedWorkspace,
 } from '../shared/mapped-cards';
 import type { ImportPreview } from '../shared/card-import';
+import { textFields } from '../shared/mappings';
 import type { Mapping } from '../shared/mappings';
-import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
+import { withDatabase, writeDatabase } from './database';
+import { SerialQueue } from './serial-queue';
+import { readNoteTypeCards, writeNoteTypeCards } from './note-type-card-rows';
 import { ankiFieldValues, makesACard, mappedContentHash } from './mapped-anki';
 import type { MappingService } from './mapping-service';
 import type { NoteTypeDetail } from './note-type-service';
@@ -36,44 +37,34 @@ export type ApprovedMappedCard = {
   noteType: NoteTypeDetail;
 };
 
-const empty: MappedWorkspace = { version: 1, cards: [] };
+/** The first field's value identifies the card's note in Anki. */
+function firstFieldValue(mapping: Mapping, fields: MappedFields): string {
+  return fields[mapping.fields[0]!.name]?.trim() ?? '';
+}
 
 /** The card's values converted to another mapping's fields, by field name. */
 function carryOver(target: Mapping, fields: MappedFields): MappedFields {
   return Object.fromEntries(
-    managedFields(target).map((field) => {
-      const value = fields[field.name];
-      const list = field.role === 'list' || field.role === 'example';
-      if (value === undefined) return [field.name, list ? [] : ''];
-      if (list) return [field.name, Array.isArray(value) ? value : [value]];
-      return [field.name, Array.isArray(value) ? value.join('\n') : value];
-    }),
+    textFields(target).map((field) => [field.name, fields[field.name] ?? '']),
   );
 }
 
 /**
- * Cards of mapped note types (mapped-cards.json), kept apart from English
- * Coach cards. The approval authority for them: approval covers the exact
+ * Cards of the owner's note types, in the database next to English Coach
+ * cards. The approval authority for them: approval covers the exact
  * revision, mapping, and fingerprint, and any edit clears it.
  */
 export class MappedCardStore {
   private readonly queue = new SerialQueue();
-  private readonly path: string;
 
   constructor(
-    directory: string,
+    private readonly directory: string,
     private readonly mappings: MappingService,
-  ) {
-    this.path = join(directory, 'mapped-cards.json');
-  }
+  ) {}
 
   /** Reads and verifies every card; a mismatch fails closed. */
   async read(): Promise<MappedWorkspace> {
-    const workspace = await readJsonFile(
-      this.path,
-      mappedWorkspaceSchema,
-      empty,
-    );
+    const workspace = withDatabase(this.directory, readNoteTypeCards);
     const { mappings } = await this.mappings.list();
     const ids = new Set<string>();
     for (const card of workspace.cards) {
@@ -175,7 +166,7 @@ export class MappedCardStore {
     const fields = read.fields;
     return this.changeCard(id, input.expectedRevision, (card) => {
       if (
-        JSON.stringify(fields) === JSON.stringify(card.fields) &&
+        mappedContentHash(mapping, fields) === card.contentHash &&
         input.included === card.included
       )
         return card;
@@ -266,7 +257,7 @@ export class MappedCardStore {
       from.noteTypeId !== to.noteTypeId
     )
       throw new MappedCardError(
-        'Cards can only move to a newer mapping of the same note type.',
+        'Cards can only move to a newer structure of the same note type.',
       );
     return this.change((cards) =>
       cards.map((card) => {
@@ -340,10 +331,21 @@ export class MappedCardStore {
     return this.queue.run(async () => {
       const current = await this.read();
       const cards = edit(current.cards);
-      if (cards.every((card, index) => card === current.cards[index]))
-        if (cards.length === current.cards.length) return current;
+      const changed = cards.filter((card) => !current.cards.includes(card));
+      if (!changed.length) return current;
+      const { mappings } = await this.mappings.list();
       const next = mappedWorkspaceSchema.parse({ version: 1, cards });
-      await writeJsonFile(this.path, next);
+      writeDatabase(this.directory, (db) =>
+        writeNoteTypeCards(
+          db,
+          changed.map((card) => {
+            const mapping = mappings.find((item) => item.id === card.mappingId);
+            if (!mapping)
+              throw new Error('Card points at a missing structure.');
+            return { card, target: firstFieldValue(mapping, card.fields) };
+          }),
+        ),
+      );
       return next;
     });
   }

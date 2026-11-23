@@ -1,13 +1,11 @@
 import { z } from 'zod';
-import type { Mapping, MappingField } from './mappings';
+import { textFields } from './mappings';
+import type { Mapping } from './mappings';
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
-/** A managed field's value: lists and examples hold entries, the rest text. */
-export const mappedValueSchema = z.union([
-  z.string().max(20_000),
-  z.array(z.string().max(5_000)).max(50),
-]);
+/** A text field's value. */
+export const mappedValueSchema = z.string().max(20_000);
 export type MappedValue = z.infer<typeof mappedValueSchema>;
 export const mappedFieldsSchema = z.record(
   z.string().max(200),
@@ -20,7 +18,7 @@ export const mappedCardSchema = z.strictObject({
   profileVersion: z.literal('mapped-1'),
   mappingId: z.uuid(),
   originalText: z.string(),
-  /** Every managed field of the mapping, in field order, including empty ones. */
+  /** Every text field of the structure, in field order, including empty ones. */
   fields: mappedFieldsSchema,
   included: z.boolean(),
   revision: z.number().int().positive(),
@@ -71,36 +69,10 @@ export const mappedCardMoveSchema = z.strictObject({
 export type MappedImportRequest = z.infer<typeof mappedImportRequestSchema>;
 export type MappedCardUpdate = z.infer<typeof mappedCardUpdateSchema>;
 
-type ManagedField = Extract<MappingField, { required: boolean }>;
-
-export function managedFields(mapping: Mapping): ManagedField[] {
-  return mapping.fields.filter(
-    (field): field is ManagedField => 'required' in field,
-  );
-}
-
-const isList = (field: ManagedField) =>
-  field.role === 'list' || field.role === 'example';
-
-/** Entries are trimmed and blank lines dropped; text keeps its inner lines. */
-function normalizeValue(field: ManagedField, value: unknown) {
-  if (isList(field)) {
-    if (
-      !Array.isArray(value) ||
-      value.some((entry) => typeof entry !== 'string')
-    )
-      return null;
-    return (value as string[])
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== '');
-  }
-  return typeof value === 'string' ? value.trim() : null;
-}
-
 /**
- * Reads values keyed by field name into the mapping's managed fields.
- * Returns problems for unknown keys, app-filled or unmanaged fields, and
- * wrongly shaped values. Missing fields become empty.
+ * Reads values keyed by field name into the structure's text fields.
+ * Returns problems for unknown keys, sound fields, and values that are not
+ * text. Missing fields become empty; text is trimmed and keeps inner lines.
  */
 export function readMappedFields(
   mapping: Mapping,
@@ -113,25 +85,18 @@ export function readMappedFields(
     };
   const issues: string[] = [];
   const record = input as Record<string, unknown>;
+  const text = textFields(mapping);
   for (const key of Object.keys(record)) {
-    const field = mapping.fields.find((item) => item.name === key);
-    if (!field) issues.push(`“${key}” is not a field of this note type.`);
-    else if (field.role === 'audio')
-      issues.push(`“${key}” is filled in by the app. Remove it.`);
-    else if (field.role === 'ignored')
-      issues.push(`“${key}” is not managed by the app. Remove it.`);
+    if (!mapping.fields.some((item) => item.name === key))
+      issues.push(`“${key}” is not a field of this note type.`);
+    else if (!text.some((item) => item.name === key))
+      issues.push(`“${key}” holds sound filled in by the app. Remove it.`);
   }
   const fields: MappedFields = {};
-  for (const field of managedFields(mapping)) {
-    const raw = record[field.name] ?? (isList(field) ? [] : '');
-    const value = normalizeValue(field, raw);
-    if (value === null)
-      issues.push(
-        isList(field)
-          ? `“${field.name}” must be a list of text entries.`
-          : `“${field.name}” must be text.`,
-      );
-    else fields[field.name] = value;
+  for (const field of text) {
+    const value = record[field.name] ?? '';
+    if (typeof value !== 'string') issues.push(`“${field.name}” must be text.`);
+    else fields[field.name] = value.trim();
   }
   return { fields: issues.length ? null : fields, issues };
 }
@@ -141,36 +106,28 @@ export function missingRequired(
   mapping: Mapping,
   fields: MappedFields,
 ): string[] {
-  return managedFields(mapping)
-    .filter((field) => field.required)
-    .filter((field) => {
-      const value = fields[field.name];
-      return Array.isArray(value) ? !value.length : !value?.trim();
-    })
+  return textFields(mapping)
+    .filter((field) => field.required && !fields[field.name]?.trim())
     .map((field) => `${field.name} is required but empty.`);
 }
 
-/** The card list shows the target field, or the first field without one. */
+/** The card list shows the first field's value. */
 export function mappedCardLabel(
   mapping: Mapping,
   fields: MappedFields,
 ): string {
-  const field =
-    mapping.fields.find((item) => item.role === 'target') ?? mapping.fields[0]!;
-  const value = fields[field.name];
-  const text = Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
-  return text.trim() || '(empty)';
+  return fields[mapping.fields[0]!.name]?.trim() || '(empty)';
 }
 
-const placementIdSchema = z.string().regex(/^[0-9]{1,3}:[0-9]{1,3}$/);
+const placementIdSchema = z.string().regex(/^[0-9]{1,3}$/);
 
-/** One clip: an entry of a voiced field, placed in the audio field that names it. */
+/** One clip: a field that needs audio, placed in its sound field or itself. */
 export const mappedAudioItemSchema = z.strictObject({
-  /** "<audio field index>:<entry index>"; entries count from 0. */
+  /** The index of the field that needs audio. */
   placementId: placementIdSchema,
+  /** Where the sound goes; the same as sourceField for "This field". */
   audioField: z.string(),
   sourceField: z.string(),
-  entryIndex: z.number().int().nonnegative(),
   text: z.string().min(1),
   characterCount: z.number().int().positive(),
   state: z.enum(['missing', 'complete', 'failed', 'paused']),
@@ -213,28 +170,21 @@ export type MappedAudioReview = z.infer<typeof mappedAudioReviewSchema>;
 export type MappedAudioPreflight = z.infer<typeof mappedAudioPreflightSchema>;
 
 /**
- * The clips a card needs: each entry of a target or examples field that an
- * audio field names, in entry order. Empty entries make no clip.
+ * The clips a card needs: one per field that needs audio and has text, in
+ * field order. An empty field makes no clip.
  */
 export function mappedAudioPlan(mapping: Mapping, fields: MappedFields) {
   return mapping.fields.flatMap((field, fieldIndex) => {
-    if (field.role !== 'audio') return [];
-    const value = fields[field.source] ?? '';
-    const entries = Array.isArray(value) ? value : [value];
-    return entries.flatMap((entry, entryIndex) => {
-      const text = entry.trim();
-      return text
-        ? [
-            {
-              placementId: `${fieldIndex}:${entryIndex}`,
-              audioField: field.name,
-              sourceField: field.source,
-              entryIndex,
-              text,
-              characterCount: [...text].length,
-            },
-          ]
-        : [];
-    });
+    const text = fields[field.name]?.trim() ?? '';
+    if (!field.needsAudio || !text) return [];
+    return [
+      {
+        placementId: String(fieldIndex),
+        audioField: field.soundField ?? field.name,
+        sourceField: field.name,
+        text,
+        characterCount: [...text].length,
+      },
+    ];
   });
 }

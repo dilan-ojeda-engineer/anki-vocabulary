@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { fieldsDigest } from '../../src/server/mapped-payload';
 import { afterEach, expect, it } from 'vitest';
 import { MappedAudioService } from '../../src/server/mapped-audio-service';
 import { MappedDeliveryService } from '../../src/server/mapped-delivery-service';
@@ -87,7 +88,7 @@ it('shows the note type, its templates, the deck, and the tags before sending, a
   expect(
     preview.items.map((item) => [item.label, item.intent, item.audioCount]),
   ).toEqual([
-    ['resilient', 'create', 3],
+    ['resilient', 'create', 2],
     ['thrive', 'create', 0],
   ]);
   expect(world.state.notes).toHaveLength(0);
@@ -116,9 +117,9 @@ it('creates one tagged note per card with its audio, records card IDs, and never
   });
   expect(note.fields['Word audio']).toMatch(/^\[sound:av_[0-9a-f]{64}\.wav\]$/);
   expect(note.fields['Sentence audio']).toMatch(
-    /^(\[sound:av_[0-9a-f]{64}\.wav\]){2}$/,
+    /^\[sound:av_[0-9a-f]{64}\.wav\]$/,
   );
-  expect(world.state.media.size).toBe(3);
+  expect(world.state.media.size).toBe(2);
   expect(world.state.calls).not.toContain('noteTypes.create');
   expect(world.state.calls).not.toContain('notes.update');
 
@@ -129,7 +130,7 @@ it('creates one tagged note per card with its audio, records card IDs, and never
     noteTypeId: world.noteTypeId,
     mappingId: world.mapping.id,
     fingerprint: world.mapping.fingerprint,
-    fields: note.fields,
+    fieldsHash: fieldsDigest(note.fields, Object.keys(note.fields)),
     state: 'complete',
   });
 
@@ -247,7 +248,7 @@ it('needs approval and complete selected audio, and serves delivery over HTTP wi
   await world.audio.select(card.id, {
     expectedRevision: 1,
     expectedContentHash: card.contentHash,
-    placementIds: ['3:0'],
+    placementIds: ['0'],
   });
   const edited = await world.cards.update(card.id, {
     expectedRevision: 1,

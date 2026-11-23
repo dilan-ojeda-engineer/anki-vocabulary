@@ -209,7 +209,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
 | AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | In review; schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
-| AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Proposed, not started | Unassigned / Unassigned | AV-059 |
+| AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | In review; implemented November 23, 2026 on `feat/AV-060-structure-validation` (DEC-031), with the note-type stores moved into the database; fake Anki and fake speech only | Unassigned / Unassigned | AV-059 |
 | AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Proposed, not started | Unassigned / Unassigned | AV-060 |
 | AV-062 | Card fields shown dynamically from the note type's structure | P2 / cards | Proposed, not started | Unassigned / Unassigned | AV-060 |
 | AV-063 | A duplicate first field updates the existing Anki note in place, replacing the `av-source` tag identity | P2 / delivery | Proposed, not started | Unassigned / Unassigned | AV-059, AV-060 |
@@ -220,7 +220,6 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 - **Several speech accounts and providers.**
 - **Real tables** for field values.
 - **Card content is temporary:** field values and audio are kept until the owner chooses **Clear sent cards**. After that, only the target value, the Anki note ID and hashes remain, and a cleared note is read back from Anki to change it. Clear sent cards is a new user-facing feature, so its manual section is written when it is built.
-## Proposed UI redesign (Option B)
 
 **AV-059 evidence** (November 23, 2026, branch `feat/AV-059-sqlite-storage`, uncommitted when recorded). Ready for review, not Done.
 
@@ -250,6 +249,25 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
   - clearing in the browser (the sandbox had no sent cards);
   - an independent review.
 - **Owner's real data:** the first start of `npm run dev:web` imports the owner's workspace into `app.db` and renames the old files `*.imported`.
+
+**AV-060 evidence** (November 23, 2026, branch `feat/AV-060-structure-validation`, uncommitted when recorded). Ready for review, not Done. Decision: [DEC-031](DECISIONS.md#dec-031--structure-validation-instead-of-field-roles).
+
+- **Built:**
+  - per field only **Required**, **Needs audio**, and **Sound goes in** (**This field** or another field), checked by the server and explained in the editor on the **Note types** page (**What each field needs**);
+  - every field is text; a field that needs audio gets one clip; a field holding another field's sound has no text box on the Cards page;
+  - a note type changed in Anki shows **Changed in Anki – review**, and the editor keeps settings by field name;
+  - the note-type structures, cards, audio clips, receipts, and updates moved from JSON files into `app.db`, with migration 2 (`note_updates.structure_id`); receipts and updates keep hashes only;
+  - the old role-format files are converted once and kept as `*.imported`;
+  - **Clear sent cards** no longer needs a list of audio to keep, since all clips are in the database.
+- **Checks run:**
+  - `npm run check` passed: 270 unit tests, function coverage 96.6%. New or rewritten tests cover the structure rules, the editor's row changes, "This field" sound placement, one clip per field, sound fields refusing text, receipts holding only hashes, the conversion of each old file, and failing closed on a malformed file or damaged row. Two tests that reopen the database got a 30-second timeout; they timed out on Windows only when the whole suite ran.
+  - `npm run test:e2e:web`: 45 existing browser tests, with their steps updated to the new editor and labels. After one expected-text fix the changed spec passed again (2 of 2); no new browser tests were written (owner's instruction).
+  - Sandbox (`dev:web:sandbox`, reading the disposable Anki collection, nothing sent): saved a structure for an AV-058 test note type; the database was at version 2 with the expected `structure_fields` rows.
+- **Not run:** real Anki sending or updating, real speech, the Electron tests, the converted import against the owner's real data, and an independent review.
+- **Owner's real data:** the first start of `npm run dev:web` with this version converts any saved note-type structures and cards; unsent cards of those note types need approval and audio again.
+- **Follow-ups:** **Clear sent cards** still covers English Coach cards only. The **Cards** and **In Anki** pages still say "mapped" (**Mapped note type cards**, **Load mapped notes**); AV-061 and AV-062 rework those screens.
+
+## Proposed UI redesign (Option B)
 
 On November 14–15, 2026 the owner reviewed a walkthrough of the current single-page UI and several layout options in a private design canvas (<https://claude.ai/artifact/B2oPGe2LZX7eZ6WzrSsajJ>). The owner asked to draft backlog tasks from **Option B, the card workspace**: a navigation rail (Cards, In Anki, Settings), a fixed header (Anki status, destination deck, Import), a card list beside a card detail area (preview, fields, approval, and that card's audio), and a batch bar for batch audio and sending. The clickable mockup simulates behavior; it is design evidence, not an implementation or acceptance result.
 

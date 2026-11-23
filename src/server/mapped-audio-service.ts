@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { z } from 'zod';
 import {
   AudioCache,
@@ -9,8 +8,9 @@ import {
 } from './audio-cache';
 import type { CachedAudio, SpeechProvider } from './audio-cache';
 import type { AudioAllowance } from './audio-service';
-import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
-import { dataRootOf } from './database';
+import { insertClip, readClips } from './audio-rows';
+import { SerialQueue } from './serial-queue';
+import { dataRootOf, withDatabase, writeDatabase } from './database';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard, MappedCardStore } from './mapped-card-store';
 import { mappedAudioPlan } from '../shared/mapped-cards';
@@ -33,10 +33,6 @@ const recordSchema = z.strictObject({
   artifactKey: hash.nullable(),
   state: z.enum(['complete', 'failed', 'paused']),
   error: z.string().nullable(),
-});
-const manifestSchema = z.strictObject({
-  version: z.literal(1),
-  records: z.array(recordSchema),
 });
 type Record = z.infer<typeof recordSchema>;
 
@@ -63,7 +59,7 @@ export type MappedClip = {
  */
 export class MappedAudioService {
   private readonly cache: AudioCache;
-  private readonly path: string;
+  private readonly dataDirectory: string;
   private readonly queue = new SerialQueue();
   private readonly preflights = new Map<
     string,
@@ -86,8 +82,8 @@ export class MappedAudioService {
     this.providerSource = speech.provider;
     this.readAllowance = speech.readAllowance;
     this.voiceName = speech.voiceName ?? 'Sarah';
-    this.cache = new AudioCache(dataRootOf(directory));
-    this.path = join(directory, 'mapped-audio.json');
+    this.dataDirectory = dataRootOf(directory);
+    this.cache = new AudioCache(this.dataDirectory);
   }
 
   async review(id: string, input: Expected): Promise<MappedAudioReview> {
@@ -153,7 +149,6 @@ export class MappedAudioService {
           await this.uncachedCharacters(pending, provider),
         );
         await this.queue.run(async () => {
-          const manifest = await this.readManifest();
           let paused = false;
           for (const item of pending) {
             const record: Record = {
@@ -182,8 +177,14 @@ export class MappedAudioService {
                 paused =
                   record.error === 'quota' || record.error === 'configuration';
               }
-            manifest.records.push(record);
-            await writeJsonFile(this.path, manifest);
+            writeDatabase(this.dataDirectory, (db) =>
+              insertClip(db, {
+                ...recordSchema.parse(record),
+                text: null,
+                configuration: null,
+                purpose: 'standard',
+              }),
+            );
           }
         });
         return this.reviewCard(card, mapping);
@@ -238,19 +239,9 @@ export class MappedAudioService {
     return clips;
   }
 
-  /** Audio keys this service still uses; clearing English Coach cards keeps them. */
-  async audioKeys(): Promise<Set<string>> {
-    const manifest = await this.readManifest();
-    return new Set(
-      manifest.records.flatMap((record) =>
-        record.artifactKey ? [record.artifactKey] : [],
-      ),
-    );
-  }
-
   /** A clip's bytes, only for clips this service recorded. */
   async media(key: string) {
-    const manifest = await this.readManifest();
+    const manifest = { records: this.records() };
     if (!manifest.records.some((record) => record.artifactKey === key))
       return null;
     return this.cache.read(key);
@@ -297,7 +288,7 @@ export class MappedAudioService {
     card: MappedCard,
     mapping: Mapping,
   ): Promise<MappedAudioReview> {
-    const manifest = await this.readManifest();
+    const manifest = { records: this.records() };
     const provider = this.providerSource();
     const selected = card.audioSelection?.placementIds;
     const items = [];
@@ -339,8 +330,22 @@ export class MappedAudioService {
     };
   }
 
-  private readManifest() {
-    return readJsonFile(this.path, manifestSchema, { version: 1, records: [] });
+  /** Every clip record of note-type cards, oldest first; a malformed row fails closed. */
+  private records(): Record[] {
+    return withDatabase(this.dataDirectory, (db) =>
+      readClips(db, 'note-type'),
+    ).map((clip) =>
+      recordSchema.parse({
+        cardId: clip.cardId,
+        revision: clip.revision,
+        contentHash: clip.contentHash,
+        placementId: clip.placementId,
+        requestKey: clip.requestKey,
+        artifactKey: clip.artifactKey,
+        state: clip.state,
+        error: clip.error,
+      }),
+    );
   }
 }
 

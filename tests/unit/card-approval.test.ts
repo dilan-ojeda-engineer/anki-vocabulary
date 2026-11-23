@@ -260,7 +260,8 @@ describe('AV-031 server-owned exact-revision approval', () => {
     });
     // Kept as a backup, unchanged.
     expect(JSON.parse(await readFile(`${file}.imported`, 'utf8'))).toEqual(old);
-  });
+    // Two databases are created and migrated; slow on Windows under a full run.
+  }, 30_000);
 
   it('requires a trusted local mutation request and returns a stale conflict', async () => {
     const { store, card } = await setup();

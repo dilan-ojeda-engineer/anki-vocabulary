@@ -32,13 +32,10 @@ function failureText(failure: unknown) {
 /** One clip: what it voices, where it goes, and whether it is sent. */
 function ClipRow({
   item,
-  numbered,
   busy,
   onInclude,
 }: {
   item: MappedAudioItem;
-  /** Several clips voice the same field, so each shows its entry number. */
-  numbered: boolean;
   busy: boolean;
   onInclude: (include: boolean) => void;
 }) {
@@ -47,11 +44,10 @@ function ClipRow({
     <li className="mapped-clip">
       <span className={`stage-badge ${tone}`}>{label}</span>
       <span className="mapped-clip-what">
-        <strong>
-          {item.sourceField}
-          {numbered ? ` ${item.entryIndex + 1}` : ''}
-        </strong>{' '}
-        → {item.audioField}
+        <strong>{item.sourceField}</strong>
+        {item.audioField === item.sourceField
+          ? ' (sound in this field)'
+          : ` → ${item.audioField}`}
         <span className="card-meta"> “{item.text}”</span>
       </span>
       {item.artifactKey ? (
@@ -146,8 +142,8 @@ export function MappedAudioSection({
     <div className="mapped-audio">
       <h3>Audio</h3>
       <p className="card-meta">
-        Clips come from the fields your mapping voices and go into the audio
-        field that names them.
+        Each field that needs audio gets one clip, placed where its structure
+        says the sound goes.
       </p>
       <StatusMessage notice={notice} />
       {items.length ? (
@@ -156,17 +152,13 @@ export function MappedAudioSection({
             <ClipRow
               key={item.placementId}
               item={item}
-              numbered={
-                items.filter((entry) => entry.sourceField === item.sourceField)
-                  .length > 1
-              }
               busy={busy}
               onInclude={(on) => include(item, on)}
             />
           ))}
         </ul>
       ) : review ? (
-        <p>This card has no text in a voiced field.</p>
+        <p>This card has no text in a field that needs audio.</p>
       ) : null}
       {preflight ? (
         <div className="status info" role="status">

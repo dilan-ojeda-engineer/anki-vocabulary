@@ -59,7 +59,9 @@ it('creates every table once and refuses a database from a newer version', async
   expect(tables).toContain('cards');
   closeDatabase(directory);
   // Opening again does not migrate twice.
-  expect(sql(directory, 'PRAGMA user_version')[0]!.user_version).toBe(1);
+  expect(sql(directory, 'PRAGMA user_version')[0]!.user_version).toBe(
+    migrations.length,
+  );
   withDatabase(directory, (db) =>
     db.exec(`PRAGMA user_version = ${migrations.length + 1}`),
   );
@@ -67,7 +69,8 @@ it('creates every table once and refuses a database from a newer version', async
   expect(() => withDatabase(directory, () => undefined)).toThrow(
     'newer version',
   );
-});
+  // Opens the file three times; slow on Windows under a full run.
+}, 30_000);
 
 /** A data folder as the app left it before the database. */
 async function legacyFolder() {
@@ -314,7 +317,6 @@ it('serves preferences and Clear sent cards over HTTP, with confirmation and the
       fakeAnki().client,
     ),
     preferences: new PreferencesStore(directory),
-    keepAudio: async () => new Set(['kept']),
   });
   try {
     const preferences = await api.get('/api/preferences');

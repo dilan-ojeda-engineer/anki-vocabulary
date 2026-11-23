@@ -1,41 +1,18 @@
 import { z } from 'zod';
 
-/** What a field means to the app (MAPPED_NOTE_TYPES.md). */
-export const fieldRoleSchema = z.enum([
-  'text',
-  'list',
-  'target',
-  'example',
-  'audio',
-  'ignored',
-]);
-export type FieldRole = z.infer<typeof fieldRoleSchema>;
-
-/** Roles whose value the user writes and reviews. */
-export const managedRoles: readonly FieldRole[] = [
-  'text',
-  'list',
-  'target',
-  'example',
-];
-/** Roles that can be voiced by an audio field. */
-export const voicedRoles: readonly FieldRole[] = ['target', 'example'];
-
 const fieldName = z.string().min(1).max(200);
 
-export const mappingFieldSchema = z.discriminatedUnion('role', [
-  z.strictObject({
-    name: fieldName,
-    role: z.enum(['text', 'list', 'target', 'example']),
-    required: z.boolean(),
-  }),
-  z.strictObject({
-    name: fieldName,
-    role: z.literal('audio'),
-    source: fieldName,
-  }),
-  z.strictObject({ name: fieldName, role: z.literal('ignored') }),
-]);
+/**
+ * The owner's structure validation for one field (DEC-031): whether it must be
+ * filled, and whether it needs audio and where the sound goes. A null
+ * soundField with needsAudio means "This field": the sound follows the text.
+ */
+export const mappingFieldSchema = z.strictObject({
+  name: fieldName,
+  required: z.boolean(),
+  needsAudio: z.boolean(),
+  soundField: fieldName.nullable(),
+});
 export type MappingField = z.infer<typeof mappingFieldSchema>;
 
 export const mappingSchema = z.strictObject({
@@ -52,11 +29,6 @@ export const mappingSchema = z.strictObject({
   savedAt: z.iso.datetime(),
 });
 export type Mapping = z.infer<typeof mappingSchema>;
-
-export const mappingsFileSchema = z.strictObject({
-  version: z.literal(1),
-  mappings: z.array(mappingSchema),
-});
 
 /** All saved mappings, oldest first. Old ones stay because cards and receipts point at them. */
 export const mappingListSchema = z.strictObject({
@@ -109,8 +81,23 @@ export const saveMappingRequestSchema = z.strictObject({
 });
 export type SaveMappingRequest = z.infer<typeof saveMappingRequestSchema>;
 
+/** Fields that hold another field's sound; the app fills them, with no text. */
+export function soundFields(fields: readonly MappingField[]): Set<string> {
+  return new Set(
+    fields.flatMap((field) =>
+      field.needsAudio && field.soundField ? [field.soundField] : [],
+    ),
+  );
+}
+
+/** Fields the user writes, in note-type order: every field but sound fields. */
+export function textFields(mapping: { fields: readonly MappingField[] }) {
+  const sound = soundFields(mapping.fields);
+  return mapping.fields.filter((field) => !sound.has(field.name));
+}
+
 /**
- * Checks a mapping against the note type's field names. Returns the problems
+ * Checks a structure against the note type's field names. Returns the problems
  * in plain words; an empty list means it can be saved. Used by the server
  * before saving and by the editor to explain a disabled Save.
  */
@@ -118,30 +105,48 @@ export function mappingIssues(
   fieldNames: readonly string[],
   fields: readonly MappingField[],
 ): string[] {
-  const issues: string[] = [];
   if (
     fields.length !== fieldNames.length ||
     fields.some((field, index) => field.name !== fieldNames[index])
   )
-    return ['Every field of the note type must be mapped once, in order.'];
+    return ['Every field of the note type must be listed once, in order.'];
+  const issues: string[] = [];
   const first = fields[0]!;
-  if (first.role === 'audio' || first.role === 'ignored' || !first.required)
+  const sound = soundFields(fields);
+  if (!first.required || sound.has(first.name))
     issues.push(
-      `The first field (${first.name}) must be filled in by the app and required, or Anki rejects the note.`,
+      `The first field (${first.name}) must be required and can't hold another field's sound, or Anki rejects the note.`,
     );
-  if (fields.filter((field) => field.role === 'target').length > 1)
-    issues.push('Choose at most one vocabulary target.');
-  const voiced = new Set<string>();
+  if (first.needsAudio && first.soundField === null)
+    issues.push(
+      `The first field's sound must go in another field, not in ${first.name} itself.`,
+    );
+  const used = new Set<string>();
   for (const field of fields) {
-    if (field.role !== 'audio') continue;
-    const source = fields.find((item) => item.name === field.source);
-    if (!source || !voicedRoles.includes(source.role))
-      issues.push(
-        `${field.name} must voice a vocabulary target or examples field.`,
-      );
-    else if (voiced.has(field.source))
-      issues.push(`Only one audio field can voice ${field.source}.`);
-    voiced.add(field.source);
+    const issue = soundIssue(fields, field, used);
+    if (issue) issues.push(issue);
+    if (field.soundField) used.add(field.soundField);
   }
   return issues;
+}
+
+/** What is wrong with where a field's sound goes, if anything. */
+function soundIssue(
+  fields: readonly MappingField[],
+  field: MappingField,
+  used: ReadonlySet<string>,
+): string | null {
+  if (!field.needsAudio)
+    return field.soundField === null
+      ? null
+      : `${field.name} doesn't need audio, so its sound can't go anywhere.`;
+  if (field.soundField === null) return null;
+  const target = fields.find((item) => item.name === field.soundField);
+  if (!target || target.name === field.name)
+    return `Choose where ${field.name}'s sound goes.`;
+  if (target.required || target.needsAudio)
+    return `${target.name} holds ${field.name}'s sound, so it can't be required or need audio.`;
+  if (used.has(target.name))
+    return `${target.name} can hold only one field's sound.`;
+  return null;
 }

@@ -1318,6 +1318,11 @@ button.inverse:not(:disabled) {
   font-size: var(--font-size-small);
 }
 
+/* Room for "Choose a field…" and field names in Sound goes in. */
+.mapping-table select {
+  min-width: 10rem;
+}
+
 .mapping-issues {
   margin: var(--space-3) 0 0;
   color: var(--color-warning-text);

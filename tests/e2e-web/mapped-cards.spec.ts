@@ -1,7 +1,7 @@
 import { addNoteType, wordSentenceType } from '../helpers/fake-anki';
 import { wordSentenceJson } from '../helpers/mapped-fixtures';
 import { expect, test } from './fixtures';
-import { chooseRole, mapWordSentence } from './mapped-steps';
+import { mapWordSentence } from './mapped-steps';
 import { openView } from './steps';
 
 test('imports mapped cards from JSON, edits and approves them outside the browser, and previews them', async ({
@@ -23,7 +23,9 @@ test('imports mapped cards from JSON, edits and approves them outside the browse
     dialog.getByText('Definition is required but empty.'),
   ).toBeVisible();
   await expect(
-    dialog.getByText('“Word audio” is filled in by the app. Remove it.'),
+    dialog.getByText(
+      '“Word audio” holds sound filled in by the app. Remove it.',
+    ),
   ).toBeVisible();
   await dialog.getByRole('button', { name: 'Save selected cards' }).click();
   await expect(page.getByText('Saved 2 mapped card(s).')).toBeVisible();
@@ -73,7 +75,7 @@ test('imports mapped cards from JSON, edits and approves them outside the browse
   ).toEqual([]);
 });
 
-test('after a remap, cards move to the newest mapping with approval cleared', async ({
+test('after a structure review, cards move to the newest structure with approval cleared', async ({
   page,
   world,
 }) => {
@@ -95,24 +97,25 @@ test('after a remap, cards move to the newest mapping with approval cleared', as
   model.fields = [...(model.fields as object[]), { name: 'Picture' }];
   await openView(page, 'Note types');
   await page.getByRole('button', { name: 'Reload note types' }).click();
-  await page.getByRole('button', { name: 'Remap fields' }).click();
-  await chooseRole(page, 'Picture', 'Text');
-  await page.getByRole('button', { name: 'Save new mapping version' }).click();
-  await expect(page.getByText('Mapping saved in the app.')).toBeVisible();
+  await page.getByRole('button', { name: 'Review structure' }).click();
+  await page
+    .getByRole('button', { name: 'Save new structure version' })
+    .click();
+  await expect(page.getByText('Structure saved in the app.')).toBeVisible();
 
   await openView(page, 'Cards');
   await page.getByRole('button', { name: 'Mapped note type cards' }).click();
   await expect(
-    page.getByText(/uses an older mapping of Word \+ sentence/),
+    page.getByText(/uses an older structure of Word \+ sentence/),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Approve this revision' }),
   ).toBeDisabled();
   await page
-    .getByRole('button', { name: 'Move cards to the newest mapping' })
+    .getByRole('button', { name: 'Move cards to the newest structure' })
     .click();
   await expect(
-    page.getByText('Cards moved to the newest mapping.'),
+    page.getByText('Cards moved to the newest structure.'),
   ).toBeVisible();
   await expect(page.getByText('Needs approval')).toBeVisible();
   await expect(page.getByRole('textbox', { name: /^Picture/ })).toHaveValue('');

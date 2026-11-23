@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { managedFields } from '../shared/mapped-cards';
+import { textFields } from '../shared/mappings';
 import type { MappedFields } from '../shared/mapped-cards';
 import type { Mapping } from '../shared/mappings';
 import { escapeAnki } from './anki-template';
@@ -15,7 +15,7 @@ export function mappedContentHash(
   mapping: Mapping,
   fields: MappedFields,
 ): string {
-  const values = managedFields(mapping).map((field) => [
+  const values = textFields(mapping).map((field) => [
     field.name,
     fields[field.name] ?? '',
   ]);
@@ -33,8 +33,8 @@ export function mappedContentHash(
 
 /**
  * Every field of the note type as Anki field HTML: text escaped with line
- * breaks as <br>, list entries joined by <br>, audio fields from `audio`
- * (sound tags), and ignored fields empty.
+ * breaks as <br>, followed by the sound tags placed in that field (`audio`).
+ * A sound field holds only its sound tags.
  */
 export function ankiFieldValues(
   mapping: Mapping,
@@ -43,15 +43,9 @@ export function ankiFieldValues(
 ): Record<string, string> {
   return Object.fromEntries(
     mapping.fields.map((field) => {
-      if (field.role === 'audio') return [field.name, audio[field.name] ?? ''];
-      if (field.role === 'ignored') return [field.name, ''];
-      const value = fields[field.name] ?? '';
-      return [
-        field.name,
-        Array.isArray(value)
-          ? value.map(escapeAnki).join('<br>')
-          : escapeAnki(value),
-      ];
+      const text = escapeAnki(fields[field.name] ?? '');
+      const sound = audio[field.name] ?? '';
+      return [field.name, text && sound ? `${text} ${sound}` : text + sound];
     }),
   );
 }

@@ -102,10 +102,9 @@ it('lists a delivered note as up to date, then ready after its card changes', as
   expect((await stateOf(world)).state).toBe('ready');
 });
 
-it('updates only managed fields in place, leaving ignored fields and the tag alone', async () => {
+it('updates the note in place, leaving the tag alone', async () => {
   const world = await setup();
-  // The user writes in the unmanaged field and removes the tag in Anki.
-  world.note.fields.Notes = 'my own note';
+  // The user removes the tag in Anki.
   world.note.tags = ['anki-vocabulary'];
   expect(await stateOf(world)).toMatchObject({
     state: 'up-to-date',
@@ -119,10 +118,9 @@ it('updates only managed fields in place, leaving ignored fields and the tag alo
   const result = await world.updates.send(preview.previewId);
   expect(result).toMatchObject({ state: 'complete', noteId: world.note.id });
   expect(world.state.notes).toHaveLength(1);
-  expect(world.state.patches.at(-1)).not.toHaveProperty('Notes');
   expect(world.note.fields).toMatchObject({
     Definition: 'to flourish',
-    Notes: 'my own note',
+    Notes: '',
   });
   expect(world.note.tags).toEqual(['anki-vocabulary']);
   expect(
@@ -173,12 +171,17 @@ it('requires a current mapping, and a missing note blocks updating', async () =>
   const world = await setup();
   const model = world.state.models[0]!;
   model.fields = [...(model.fields as object[]), { name: 'Picture' }];
+  // Anki gives existing notes the new field, empty.
+  world.note.fields.Picture = '';
   expect((await stateOf(world)).state).toBe('stale');
   const fingerprint = (await world.noteTypes.list()).noteTypes[0]!.fingerprint;
   const next = await world.mappings.save({
     noteTypeId: world.noteTypeId,
     fingerprint,
-    fields: [...wordSentenceFields, { name: 'Picture', role: 'ignored' }],
+    fields: [
+      ...wordSentenceFields,
+      { name: 'Picture', required: false, needsAudio: false, soundField: null },
+    ],
   });
   await world.cards.move(world.mapping.id, next.id);
   const moved = (await world.cards.read()).cards[0]!;

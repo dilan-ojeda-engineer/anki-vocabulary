@@ -17,7 +17,7 @@ const stateLabels: Record<MappedNote['state'], [string, Tone]> = {
   ready: ['Can update', 'info'],
   'needs-approval': ['Card needs approval', 'warning'],
   edited: ['Edited in Anki', 'error'],
-  stale: ['Mapping out of date', 'warning'],
+  stale: ['Changed in Anki – review', 'warning'],
   missing: ['Not found in Anki', 'error'],
   unsure: ['Check in Anki', 'warning'],
 };

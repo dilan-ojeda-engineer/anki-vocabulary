@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import {
-  latestMapping,
-  mappingIssues,
-  mappingsFileSchema,
-} from '../shared/mappings';
+import { latestMapping, mappingIssues } from '../shared/mappings';
 import type {
   Mapping,
   MappingList,
   SaveMappingRequest,
 } from '../shared/mappings';
-import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
+import { withDatabase, writeDatabase } from './database';
+import { insertStructure, readStructures } from './structure-rows';
 import { noteTypeFingerprint, toNoteTypeInfo } from './note-type-service';
 import type { NoteTypeService } from './note-type-service';
 
@@ -26,28 +22,23 @@ export class MappingError extends Error {
 }
 
 /**
- * Saved field mappings in the workspace folder (mappings.json). A changed
- * mapping is saved under a new ID; old mappings are kept, read only.
- * Reads Anki only.
+ * Saved structure versions of the owner's note types, in the database. A
+ * changed structure is saved under a new ID; old versions are kept, read
+ * only, for the cards and receipts that use them. Reads Anki only.
  */
 export class MappingService {
-  private readonly queue = new SerialQueue();
-  private readonly path: string;
-
   constructor(
-    directory: string,
+    private readonly directory: string,
     private readonly noteTypes: NoteTypeService,
-  ) {
-    this.path = join(directory, 'mappings.json');
-  }
+  ) {}
 
   async list(): Promise<MappingList> {
-    return { mappings: (await this.read()).mappings };
+    return { mappings: this.read() };
   }
 
   async get(id: string): Promise<Mapping> {
-    const mapping = (await this.read()).mappings.find((item) => item.id === id);
-    if (!mapping) throw new MappingError('not-found', 'Mapping not found.');
+    const mapping = this.read().find((item) => item.id === id);
+    if (!mapping) throw new MappingError('not-found', 'Structure not found.');
     return mapping;
   }
 
@@ -66,7 +57,7 @@ export class MappingService {
     )
       throw new MappingError(
         'note-type-changed',
-        'The note type changed in Anki. Save a new mapping for it first.',
+        'The note type changed in Anki. Review its structure and save it again first.',
       );
     return { mapping, noteType };
   }
@@ -75,20 +66,16 @@ export class MappingService {
     const { profile, noteType } = await this.noteTypes.detail(input.noteTypeId);
     const info = toNoteTypeInfo(noteType);
     if (info.support !== 'mappable')
-      throw new MappingError(
-        'not-mappable',
-        'This note type cannot be mapped.',
-      );
+      throw new MappingError('not-mappable', 'This note type cannot be used.');
     if (info.fingerprint !== input.fingerprint)
       throw new MappingError(
         'note-type-changed',
-        'The note type changed in Anki while you were mapping it. Reload and review the mapping again.',
+        'The note type changed in Anki while you were editing its structure. Reload and review it again.',
       );
     const issues = mappingIssues(info.fields, input.fields);
     if (issues.length) throw new MappingError('invalid', issues.join(' '));
-    return this.queue.run(async () => {
-      const file = await this.read();
-      const latest = latestMapping(file.mappings, profile, noteType.id);
+    return writeDatabase(this.directory, (db) => {
+      const latest = latestMapping(readStructures(db), profile, noteType.id);
       if (
         latest &&
         latest.fingerprint === info.fingerprint &&
@@ -106,21 +93,12 @@ export class MappingService {
         templates: info.templates.map((template) => template.name),
         savedAt: new Date().toISOString(),
       };
-      await writeJsonFile(
-        this.path,
-        mappingsFileSchema.parse({
-          version: 1,
-          mappings: [...file.mappings, mapping],
-        }),
-      );
+      insertStructure(db, mapping);
       return mapping;
     });
   }
 
-  private read() {
-    return readJsonFile(this.path, mappingsFileSchema, {
-      version: 1,
-      mappings: [],
-    });
+  private read(): Mapping[] {
+    return withDatabase(this.directory, readStructures);
   }
 }

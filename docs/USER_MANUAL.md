@@ -1,6 +1,6 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.4
+**Manual version:** 1.5
 
 **Date:** November 23, 2026
 
@@ -41,7 +41,7 @@ This manual explains how to use the local web app to prepare English Coach vocab
   - [23. Glossary](#23-glossary)
 - [Part 7 — Your own note types](#part-7--your-own-note-types)
   - [24. Browse and preview note types](#24-browse-and-preview-note-types)
-  - [25. Map a note type's fields](#25-map-a-note-types-fields)
+  - [25. Set a note type's structure](#25-set-a-note-types-structure)
   - [26. Import and review mapped cards](#26-import-and-review-mapped-cards)
   - [27. Audio for mapped cards](#27-audio-for-mapped-cards)
   - [28. Send mapped cards to Anki](#28-send-mapped-cards-to-anki)
@@ -117,8 +117,8 @@ To practise sending without touching your real Anki collection, close Anki and r
 
 - **Navigation rail** (left): **Cards**, **Note types**, **In Anki**, and **Settings**.
 - **Header** (top): the current view's title; the **Anki status** chip (click it to open the Anki connection settings); the **Destination deck** picker; and **+ Import cards**.
-- **Cards view**: the **Card list** with search and filters on one side, the card detail on the other, and the **batch bar** at the bottom. Once a note type is mapped, **English Coach cards** and **Mapped note type cards** switch between the two kinds of card ([Part 7](#part-7--your-own-note-types)).
-- **Note types view**: your Anki note types, their preview, and their field mappings ([section 24](#24-browse-and-preview-note-types)).
+- **Cards view**: the **Card list** with search and filters on one side, the card detail on the other, and the **batch bar** at the bottom. Once a note type's structure is saved, **English Coach cards** and **Mapped note type cards** switch between the two kinds of card ([Part 7](#part-7--your-own-note-types)).
+- **Note types view**: your Anki note types, their preview, and their structure: which fields are required and which need audio ([section 24](#24-browse-and-preview-note-types)).
 - **Status messages** use colours for information, success, warning, and error.
 - **Disabled buttons explain themselves.** A short reason appears under a blocked button, for example _Choose a destination deck in the header._
 
@@ -429,7 +429,7 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 
 **Settings sections:**
 
-- **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _English Coach (built in), plus any note type you map in Note types_.
+- **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _English Coach (built in), plus any note type whose structure you save in Note types_.
 - **Data & storage:** your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**. Everything is saved in one database file, `app.db`, in that folder. The speech key is never shown. This section also has **Clear sent cards** (below).
 - **Keyboard shortcuts:**
 
@@ -490,14 +490,14 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 
 - The app is available only on your own computer (`127.0.0.1`).
 - Cards, revisions, clips, receipts, and preferences are saved in one database file, `app.db`, in your workspace folder (**Settings › Data & storage**). Earlier versions kept them in separate files; on first start the app moves them into `app.db` and keeps each old file, renamed with `.imported` at the end, as a backup.
-- After **Clear sent cards**, the app keeps only each sent card's first field, its Anki note ID, and fingerprints (hashes) of what it sent, not the text or audio.
+- For sent cards, the app records fingerprints (hashes) of what it wrote to Anki, never a copy of the text. After **Clear sent cards**, it keeps only each sent card's first field, its Anki note ID, and those fingerprints, not the text or audio.
 - The speech key is stored with Windows encryption in `%LOCALAPPDATA%\AnkiVocabularyStudioCredentials`, separately from the workspace. It is never shown or written to cards. Leave that folder out when you back up your workspace.
 - Only two outside services are contacted: Anki on your computer (through AnkiConnect), and ElevenLabs when you confirm audio generation or an account check.
 
 ### 22. Current limits
 
-- **Clear sent cards** clears English Coach cards. Cards for your own note types are not cleared yet; that follows when their storage moves into the database.
-- Besides English Coach, you can map your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Mapped cards are imported from JSON only, and the template preview cannot show scripts, media, hints, or type-in answers.
+- **Clear sent cards** clears English Coach cards only. Cards for your own note types are kept in full until a later version.
+- Besides English Coach, you can set a structure for your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Their cards are imported from JSON only, each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
 - Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).
 - The app doesn't generate card text; you import cards you prepared.
@@ -516,14 +516,14 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 | Reconcile        | Checking Anki after an interrupted send or update, so work is finished without duplicates     |
 | Layout           | The set and order of fields in the app's Anki note type (version 1 or version 2)               |
 | Sandbox          | A practice copy of the app with disposable data (`npm run dev:web:sandbox`)                   |
-| Mapping | What each field of your own note type means to the app; saved in the app, not in Anki |
-| Fingerprint | A summary of a note type's fields and templates; when it changes, the mapping is out of date |
+| Structure | Which fields of your own note type are required and which need audio, and where each sound goes; saved in the app, not in Anki |
+| Fingerprint | A summary of a note type's fields and templates; when it changes, the structure needs a review |
 
 ---
 
 ## Part 7 — Your own note types
 
-Besides the built-in English Coach note type, the app can prepare cards for a note type you made in Anki. You tell the app what each of its fields means (a **mapping**); the app never changes the note type itself. Cloze note types are not supported. The design is in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md).
+Besides the built-in English Coach note type, the app can prepare cards for a note type you made in Anki. You tell the app which of its fields are required and which need audio (its **structure**); cards are checked against it. The app never changes the note type itself. Cloze note types are not supported. The design is in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md).
 
 ### 24. Browse and preview note types
 
@@ -531,42 +531,44 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 
 **Steps:**
 
-1. Choose **Note types** in the navigation rail. The list shows every note type with its status: **Built in** (English Coach), **Not supported** (cloze), **Not mapped**, **Mapped**, or **Mapping out of date**.
+1. Choose **Note types** in the navigation rail. The list shows every note type with its status: **Built in** (English Coach), **Not supported** (cloze), **No structure yet**, **Structure saved**, or **Changed in Anki – review**.
 2. Select a note type to see its **Fields in order**, its **Card templates**, how many cards a note makes (_Up to N cards per note, one per template_), and its **Structure fingerprint**.
 3. To preview, choose a **Card template**, type values in the field boxes, and choose **Show preview**. The **Front** and **Back** appear side by side.
 4. Choose **Reload note types** after changing a note type in Anki.
 
 **Result:** Nothing in Anki changes. The preview uses your template and its styling but runs no template scripts, loads nothing from the internet, and shows audio, images, hints, and type-in answers as labels such as _[audio]_. The text under the preview lists what it cannot show.
 
-### 25. Map a note type's fields
+### 25. Set a note type's structure
 
-**Before you start:** the note type is **Not mapped** or **Mapping out of date**.
+**Before you start:** the note type shows **No structure yet** or **Changed in Anki – review**.
 
 **Steps:**
 
-1. In **Note types**, select the note type and choose **Map fields** (or **Remap fields**).
-2. Give every field a **Role**: **Text**, **List (one per line)**, **Vocabulary target**, **Examples (one per line)**, **Audio**, or **Not managed by the app**. Tick **Required** for fields a card must fill in.
-3. For each **Audio** field, choose in **Audio for** which target or examples field it voices.
-4. Fix anything listed under the table, then choose **Save mapping** (**Save new mapping version** when remapping).
+1. In **Note types**, select the note type and choose **Set up fields** (**Review structure** after a change in Anki, **Edit structure** otherwise).
+2. The table **What each field needs** lists every field in Anki's order. For each field, tick **Required** if a card must fill it in, and **Needs audio** if it should get a sound clip.
+3. For each field that needs audio, choose in **Sound goes in** where the clip goes: **This field** (the sound follows the field's text) or another field. A field you pick there shows _Holds Word's sound_ (for example) and has no settings of its own.
+4. Fix anything listed under the table, then choose **Save structure** (**Save new structure version** after a change).
 
-**Rules the app checks:** the first field must be filled in by the app and required (Anki rejects a note with an empty first field); at most one vocabulary target; each audio field voices one target or examples field, and no two voice the same one.
+**Rules the app checks:** the first field is required, can't hold another field's sound, and can't use **This field** (Anki rejects a note whose first field is empty). A field that holds another field's sound can't be required or need audio itself, and it holds only one field's sound.
 
-**Result:** _Mapping saved in the app. Nothing in Anki changed._ The note type shows **Mapped**. If the note type later changes in Anki (fields or templates, not styling), it shows **Mapping out of date**: remapping starts with the old roles where field names still match, and new fields show **Choose a role…**.
+**Result:** _Structure saved in the app. Nothing in Anki changed._ The note type shows **Structure saved**. If the note type later changes in Anki (fields or templates, not styling), it shows **Changed in Anki – review** and its cards can't be approved, voiced, sent, or updated until you save the structure again. The editor keeps your settings for fields whose names still match; a new field starts with nothing ticked.
+
+**After updating from version 1.4 of the app:** structures saved earlier with roles are converted the first time the app starts: a field voiced by an audio field now **Needs audio**, with its sound going in that audio field, and list fields become text with one entry per line. Unsent cards need approval again, and their audio needs generating again (clips with the same text and voice are reused). Sent cards still show **Sent**.
 
 ### 26. Import and review mapped cards
 
-**Before you start:** the note type is **Mapped**, and Anki is running (the app checks the mapping is still current).
+**Before you start:** the note type shows **Structure saved**, and Anki is running (the app checks the structure is still current).
 
 **Steps:**
 
 1. Choose **+ Import cards**, then in **Card type** choose the note type marked _(mapped)_.
-2. Paste a JSON array into **JSON**: one object per card, keyed by field names. Examples and list fields take a list of strings; other fields take a string. Leave out audio fields and fields the app doesn't manage.
+2. Paste a JSON array into **JSON**: one object per card, keyed by field names, each value a string. Leave out fields that hold another field's sound.
 3. Choose **Preview import**, tick the valid cards, and choose **Save selected cards**.
-4. In **Cards**, choose **Mapped note type cards** to see them. Select a card, edit its fields, and choose **Save changes**, or **Discard edits**.
+4. In **Cards**, choose **Mapped note type cards** to see them. Select a card: it has a text box for every field except those that hold sound, each marked _required_ or _optional_ and _needs audio_. Edit its fields and choose **Save changes**, or **Discard edits**.
 5. Choose **Preview saved card** with a **Card template** to see it as Anki would.
 6. Choose **Approve this revision**.
 
-**Result:** Cards appear as **To review**, then **Approved**. Any edit clears approval. Approval is refused when a required field is empty, when no template front would show anything, or when the mapping is out of date. After a remap, a card on the old mapping offers **Move cards to the newest mapping**: values carry over by field name and each card needs approval again.
+**Result:** Cards appear as **To review**, then **Approved**. Any edit clears approval. Approval is refused when a required field is empty, when no template front would show anything, or when the note type changed in Anki since its structure was saved. After you save a new structure version, a card on the old one offers **Move cards to the newest structure**: values carry over by field name and each card needs approval again.
 
 ### 27. Audio for mapped cards
 
@@ -574,7 +576,7 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 
 **Steps:**
 
-1. In the card's **Audio** section, each clip shows the field it voices and the audio field it goes into, for example _Sentence 1 → Sentence audio_.
+1. In the card's **Audio** section, each field that needs audio and has text gets one clip. It shows the field and where the sound goes, for example _Sentence → Sentence audio_, or _Sentence (sound in this field)_.
 2. Choose **Generate N missing clip(s)**, check the summary, and choose **Confirm generation** or **Cancel**.
 3. Listen to each clip. Untick **Include** for clips you don't want in Anki.
 
@@ -598,8 +600,8 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 
 **Steps:**
 
-1. Choose **In Anki** and then **Load mapped notes**. Each note shows **Up to date**, **Can update**, **Card needs approval**, **Edited in Anki**, **Mapping out of date**, **Not found in Anki**, or **Check in Anki**.
+1. Choose **In Anki** and then **Load mapped notes**. Each note shows **Up to date**, **Can update**, **Card needs approval**, **Edited in Anki**, **Changed in Anki – review**, **Not found in Anki**, or **Check in Anki**.
 2. For a note that shows **Can update**, choose **Review changes**. **Compare your changes** lists each field's **Current Anki value** and the value **After the update**.
 3. Tick **I reviewed the changes and listened to the changed audio.**, then choose **Update in Anki**, or **Cancel update**.
 
-**Result:** The same note is updated in place; its cards, deck, and review history stay the same. Fields marked **Not managed by the app** are left as you wrote them. A note edited in Anki shows **Edited in Anki** and cannot be updated, so your edit is never overwritten. If you removed the `av-source` tag, the note is still found by its note ID and the tag is not added back. If Anki didn't answer, load the notes again: the app checks the note and records the update only if it was applied.
+**Result:** The same note is updated in place; its cards, deck, and review history stay the same. Every field of the structure is written. A note whose fields were edited in Anki shows **Edited in Anki** and cannot be updated, so your edit is never overwritten. If you removed the `av-source` tag, the note is still found by its note ID and the tag is not added back. If Anki didn't answer, load the notes again: the app checks the note and records the update only if it was applied.

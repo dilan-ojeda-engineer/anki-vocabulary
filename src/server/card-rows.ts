@@ -68,21 +68,12 @@ export function readCoachCards(db: Database): Workspace {
     `SELECT field_name, item, value FROM card_field_values
      WHERE card_id = ? AND version = ? ORDER BY field_name, item`,
   );
-  const approval = db.prepare('SELECT * FROM approvals WHERE card_id = ?');
-  const selection = db.prepare(
-    'SELECT * FROM audio_selections WHERE card_id = ?',
-  );
-  const items = db.prepare(
-    'SELECT placement_id FROM audio_selection_items WHERE card_id = ? ORDER BY rowid',
-  );
   const read = (id: string, version: Version) =>
     fieldValues(values.all(id, version) as never);
   return workspaceSchema.parse({
     version: 4,
     cards: cards.map((card) => {
       const id = String(card.id);
-      const approved = approval.get(id) as Record<string, unknown> | undefined;
-      const chosen = selection.get(id) as Record<string, unknown> | undefined;
       return {
         id,
         profileVersion: card.format_version,
@@ -92,22 +83,8 @@ export function readCoachCards(db: Database): Workspace {
         included: card.included === 1,
         revision: card.revision,
         contentHash: card.content_hash,
-        approval: approved
-          ? {
-              revision: approved.revision,
-              contentHash: approved.content_hash,
-              approvedAt: approved.approved_at,
-            }
-          : null,
-        audioSelection: chosen
-          ? {
-              revision: chosen.revision,
-              contentHash: chosen.content_hash,
-              placementIds: (items.all(id) as { placement_id: string }[]).map(
-                (row) => row.placement_id,
-              ),
-            }
-          : null,
+        approval: readApproval(db, id),
+        audioSelection: readSelection(db, id),
         importedAt: card.imported_at,
       };
     }),
@@ -153,7 +130,42 @@ export function writeCoachCards(db: Database, cards: readonly Card[]) {
   }
 }
 
-function writeApproval(db: Database, card: Card) {
+/** A card's approval, or null; the caller's schema checks its shape. */
+export function readApproval(db: Database, id: string) {
+  const row = db
+    .prepare('SELECT * FROM approvals WHERE card_id = ?')
+    .get(id) as Record<string, unknown> | undefined;
+  return row
+    ? {
+        revision: row.revision,
+        contentHash: row.content_hash,
+        approvedAt: row.approved_at,
+      }
+    : null;
+}
+
+/** A card's audio choice, or null. */
+export function readSelection(db: Database, id: string) {
+  const row = db
+    .prepare('SELECT * FROM audio_selections WHERE card_id = ?')
+    .get(id) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const items = db
+    .prepare(
+      'SELECT placement_id FROM audio_selection_items WHERE card_id = ? ORDER BY rowid',
+    )
+    .all(id) as { placement_id: string }[];
+  return {
+    revision: row.revision,
+    contentHash: row.content_hash,
+    placementIds: items.map((item) => item.placement_id),
+  };
+}
+
+/** The approval and audio choice every card kind has. */
+type Reviewed = Pick<Card, 'id' | 'approval' | 'audioSelection'>;
+
+export function writeApproval(db: Database, card: Reviewed) {
   db.prepare('DELETE FROM approvals WHERE card_id = ?').run(card.id);
   if (card.approval)
     db.prepare(
@@ -166,7 +178,7 @@ function writeApproval(db: Database, card: Card) {
     );
 }
 
-function writeSelection(db: Database, card: Card) {
+export function writeSelection(db: Database, card: Reviewed) {
   db.prepare('DELETE FROM audio_selections WHERE card_id = ?').run(card.id);
   if (!card.audioSelection) return;
   db.prepare(
@@ -208,14 +220,10 @@ export function clearableCardIds(db: Database): string[] {
 
 /**
  * Deletes the content of the given cards: field values, approval, audio
- * choice, clips, and audio files no other clip (or `keepAudio`) still uses.
+ * choice, clips, and audio files no other clip still uses.
  * The cards keep their target, revision, and hash; receipts are untouched.
  */
-export function clearCards(
-  db: Database,
-  ids: readonly string[],
-  keepAudio: ReadonlySet<string>,
-) {
+export function clearCards(db: Database, ids: readonly string[]) {
   const used = db.prepare(
     `SELECT DISTINCT audio_key FROM audio_clips
      WHERE card_id = ? AND audio_key IS NOT NULL`,
@@ -238,7 +246,7 @@ export function clearCards(
   }
   const stillUsed = db.prepare('SELECT 1 FROM audio_clips WHERE audio_key = ?');
   for (const key of candidates)
-    if (!keepAudio.has(key) && !stillUsed.get(key))
+    if (!stillUsed.get(key))
       db.prepare('DELETE FROM audio_files WHERE key = ?').run(key);
 }
 

@@ -6,6 +6,8 @@
 
 **Status:** Proposed by AV-050 for the owner's review; recorded as [DEC-030](DECISIONS.md#dec-030--mapped-note-types-design). Implemented for review by AV-051 through AV-057 on November 22, 2026 (fake Anki and fake speech only); see Implementation notes at the end.
 
+**Superseded in part (November 23, 2026):** the field roles below were replaced by structure validation, **Required** and **Needs audio** per field, in [DEC-031](DECISIONS.md#dec-031--structure-validation-instead-of-field-roles) (AV-060). The saved mappings, cards, audio, and receipts now live in the database ([DATABASE.md](DATABASE.md)), not in JSON files. The sections on identity, the fingerprint, approval, and preview isolation still apply.
+
 **Scope:** How the app works with an Anki note type the user owns, rather than the app-owned English Coach note types described in [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md). English Coach keeps its own profile, layouts, identity field, and behavior unchanged.
 
 ## Summary

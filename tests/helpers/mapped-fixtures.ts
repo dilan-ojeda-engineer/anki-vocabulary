@@ -8,14 +8,25 @@ import { noteTypeServices } from './api-server';
 import type { MappingField } from '../../src/shared/mappings';
 import { removeFolder } from './temp';
 
-/** The mapping the tests save for wordSentenceType (fake-anki.ts). */
+const field = (
+  name: string,
+  required = false,
+  soundField?: string,
+): MappingField => ({
+  name,
+  required,
+  needsAudio: soundField !== undefined,
+  soundField: soundField ?? null,
+});
+
+/** The structure the tests save for wordSentenceType (fake-anki.ts). */
 export const wordSentenceFields: MappingField[] = [
-  { name: 'Word', role: 'target', required: true },
-  { name: 'Definition', role: 'text', required: true },
-  { name: 'Sentence', role: 'example', required: false },
-  { name: 'Word audio', role: 'audio', source: 'Word' },
-  { name: 'Sentence audio', role: 'audio', source: 'Sentence' },
-  { name: 'Notes', role: 'ignored' },
+  field('Word', true, 'Word audio'),
+  field('Definition', true),
+  field('Sentence', false, 'Sentence audio'),
+  field('Word audio'),
+  field('Sentence audio'),
+  field('Notes'),
 ];
 
 /** Fake Anki with Word + sentence mapped, plus the stores over a temp folder. */
@@ -49,10 +60,10 @@ export const wordSentenceJson = JSON.stringify([
   {
     Word: 'resilient',
     Definition: 'able to recover quickly',
-    Sentence: ['She stayed resilient.', '  ', 'Towns can be resilient.'],
+    Sentence: '  She stayed resilient.\nTowns can be resilient.  ',
   },
-  { Word: 'thrive', Definition: 'to grow well', Sentence: ['Plants thrive.'] },
-  { Word: 'cope', Sentence: ['How do you cope?'] },
+  { Word: 'thrive', Definition: 'to grow well', Sentence: 'Plants thrive.' },
+  { Word: 'cope', Sentence: 'How do you cope?' },
   { Word: 'endure', Definition: 'to last', 'Word audio': 'endure.mp3' },
 ]);
 

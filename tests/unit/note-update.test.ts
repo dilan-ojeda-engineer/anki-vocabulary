@@ -863,7 +863,7 @@ it('clears a sent card’s text and audio, keeps its receipt, and brings it back
     edited,
   } = await setup();
   expect(workspace.clearableCount()).toBe(1);
-  expect(await workspace.clearSent(new Set())).toBe(1);
+  expect(await workspace.clearSent()).toBe(1);
   // The app's copy is gone; the receipt and the target stay.
   expect((await workspace.read()).cards).toEqual([]);
   for (const table of [
@@ -921,7 +921,7 @@ it('never clears a card with unsent edits', async () => {
     included: true,
   });
   expect(workspace.clearableCount()).toBe(0);
-  expect(await workspace.clearSent(new Set())).toBe(0);
+  expect(await workspace.clearSent()).toBe(0);
   expect(
     sql(directory, 'SELECT COUNT(*) AS n FROM card_field_values')[0]!.n,
   ).toBeGreaterThan(0);

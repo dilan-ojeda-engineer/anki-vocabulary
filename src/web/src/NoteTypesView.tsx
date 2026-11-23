@@ -3,7 +3,7 @@ import { currentMapping, latestMapping } from '../../shared/mappings';
 import type { Mapping } from '../../shared/mappings';
 import type { NoteTypeInfo } from '../../shared/note-types';
 import { MappingEditor } from './MappingEditor';
-import { roleLabels } from './mappingDraft';
+import { describeField } from './mappingDraft';
 import { useNoteTypes } from './useNoteTypes';
 import { StatusMessage } from './StatusMessage';
 import type { Tone } from './StatusMessage';
@@ -14,9 +14,9 @@ type Status = 'built-in' | 'unsupported' | 'mapped' | 'stale' | 'unmapped';
 const statusLabels: Record<Status, string> = {
   'built-in': 'Built in',
   unsupported: 'Not supported',
-  mapped: 'Mapped',
-  stale: 'Mapping out of date',
-  unmapped: 'Not mapped',
+  mapped: 'Structure saved',
+  stale: 'Changed in Anki – review',
+  unmapped: 'No structure yet',
 };
 const statusTones: Record<Status, Tone> = {
   'built-in': 'info',
@@ -27,12 +27,13 @@ const statusTones: Record<Status, Tone> = {
 };
 const statusNotes: Record<Status, string> = {
   'built-in':
-    'English Coach note type created by this app. It uses its own built-in profile and cannot be mapped.',
-  unsupported: 'Cloze note types are not supported, so they cannot be mapped.',
-  mapped: 'Mapped. You can import cards for it in Cards.',
+    'English Coach note type created by this app. It uses its own built-in profile, so it has no structure to set.',
+  unsupported: 'Cloze note types are not supported, so they cannot be used.',
+  mapped: 'Structure saved. You can import cards for it in Cards.',
   stale:
-    'This note type changed in Anki since it was mapped. Remap it before its cards can be approved, voiced, sent, or updated.',
-  unmapped: 'Map its fields to prepare cards for it.',
+    'This note type changed in Anki since its structure was saved. Review the structure and save it again before its cards can be approved, voiced, sent, or updated.',
+  unmapped:
+    'Set which fields are required and which need audio to prepare cards for it.',
 };
 
 type MappingState = { current: Mapping | null; latest: Mapping | null };
@@ -51,17 +52,15 @@ function StatusBadge({ status }: { status: Status }) {
   );
 }
 
-/** The roles of a current mapping, in field order. */
+/** The settings of a current structure, in field order. */
 function MappingSummary({ mapping }: { mapping: Mapping }) {
   return (
     <>
-      <h3>Saved mapping</h3>
+      <h3>Saved structure</h3>
       <ul>
         {mapping.fields.map((field) => (
           <li key={field.name}>
-            {field.name}: {roleLabels[field.role]}
-            {'required' in field && field.required ? ', required' : ''}
-            {field.role === 'audio' ? `, voices ${field.source}` : ''}
+            {field.name}: {describeField(field, mapping.fields)}
           </li>
         ))}
       </ul>
@@ -117,10 +116,10 @@ function NoteTypeDetail({
         <div className="review-actions">
           <button type="button" onClick={onEdit}>
             {status === 'unmapped'
-              ? 'Map fields'
+              ? 'Set up fields'
               : status === 'stale'
-                ? 'Remap fields'
-                : 'Edit mapping'}
+                ? 'Review structure'
+                : 'Edit structure'}
           </button>
         </div>
       ) : null}
@@ -184,7 +183,7 @@ function NoteTypePanel({ row, onSaved }: { row: Row; onSaved: () => void }) {
           saved
             ? {
                 tone: 'success',
-                text: 'Mapping saved in the app. Nothing in Anki changed.',
+                text: 'Structure saved in the app. Nothing in Anki changed.',
               }
             : null
         }

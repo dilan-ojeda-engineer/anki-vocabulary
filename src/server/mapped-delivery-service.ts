@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { z } from 'zod';
 import {
   AnkiConnectError,
   type AnkiConnectClient,
@@ -30,20 +28,28 @@ import {
   toItem,
 } from './mapped-receipts';
 import type { MappedReceipt } from './mapped-receipts';
-import { readJsonFile, SerialQueue, writeJsonFile } from './json-file';
-import { buildPayload, sameFields } from './mapped-payload';
+import { dataRootOf, writeDatabase } from './database';
+import { SerialQueue } from './serial-queue';
+import {
+  buildPayload,
+  fieldNames,
+  fieldsDigest,
+  sameFields,
+} from './mapped-payload';
 import type { Payload } from './mapped-payload';
 import type { MappedAudioService } from './mapped-audio-service';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard, MappedCardStore } from './mapped-card-store';
+import {
+  deleteNoteTypeReceipt,
+  noteTypeNamespace,
+  readNoteTypeReceipts,
+  writeNoteTypeReceipt,
+} from './note-type-receipt-rows';
+import type { SettledUpdate } from './note-type-receipt-rows';
 
-const manifestSchema = z.strictObject({
-  version: z.literal(1),
-  /** Keeps this workspace's media file names apart from others. */
-  namespace: z.uuid(),
-  receipts: z.array(mappedReceiptSchema),
-});
-type Manifest = z.infer<typeof manifestSchema>;
+/** The saved receipts and the namespace that keeps media names apart. */
+type Manifest = { namespace: string; receipts: MappedReceipt[] };
 
 type Inspection = {
   item: MappedDeliveryItem;
@@ -61,14 +67,15 @@ type Preview = {
 };
 
 /**
- * Creates notes of mapped note types (mapped-delivery.json). One note per
+ * Creates notes of the owner's note types; receipts are in the database and
+ * keep hashes, not field values. One note per
  * approved card, tagged anki-vocabulary and av-source::<card id>; the note
  * type is never edited. Receipts are saved per card, and an interrupted
  * creation is reconciled by tag search before any retry.
  */
 export class MappedDeliveryService {
   private readonly queue = new SerialQueue();
-  private readonly path: string;
+  private readonly dataDirectory: string;
   private readonly previews = new Map<string, Preview>();
 
   constructor(
@@ -77,7 +84,7 @@ export class MappedDeliveryService {
     private readonly audio: MappedAudioService,
     private readonly anki: AnkiConnectClient,
   ) {
-    this.path = join(directory, 'mapped-delivery.json');
+    this.dataDirectory = dataRootOf(directory);
   }
 
   /** Runs work while no delivery runs, so receipts change one at a time. */
@@ -98,9 +105,12 @@ export class MappedDeliveryService {
     );
   }
 
-  /** Replaces a card's receipt; call inside exclusive(). */
-  async saveReceipt(receipt: MappedReceipt) {
-    await this.save(await this.manifest(), receipt);
+  /**
+   * Replaces a card's receipt; call inside exclusive(). `settled` records how
+   * an earlier unconfirmed update ended.
+   */
+  async saveReceipt(receipt: MappedReceipt, settled?: SettledUpdate) {
+    await this.save(receipt, settled);
   }
 
   async receipts(): Promise<readonly MappedReceipt[]> {
@@ -209,14 +219,13 @@ export class MappedDeliveryService {
         inspection.payload,
       );
       if (inspection.item.intent === 'reconcile' && inspection.found)
-        return this.adopt(manifest, receipt, inspection.found);
+        return this.adopt(receipt, inspection.found);
       if (inspection.item.intent !== 'create') return inspection.item;
-      return this.create(manifest, receipt, inspection.payload, collection);
+      return this.create(receipt, inspection.payload, collection);
     });
   }
 
   private async create(
-    manifest: Manifest,
     receipt: MappedReceipt,
     payload: Payload,
     collection: Collection,
@@ -228,14 +237,14 @@ export class MappedDeliveryService {
       throw new MappedCardError(
         'A note with this card’s tag appeared in Anki; prepare again to reconcile.',
       );
-    await this.save(manifest, { ...receipt, state: 'creating' });
+    await this.save({ ...receipt, state: 'creating' });
     try {
       const created = await this.anki.call(
         'notes.create',
         {
           noteType: { id: receipt.noteTypeId },
           deck: { id: receipt.deckId },
-          fields: receipt.fields,
+          fields: payload.fields,
           tags: ['anki-vocabulary', sourceTag(receipt.cardId)],
           session: collection.session,
         },
@@ -243,7 +252,7 @@ export class MappedDeliveryService {
         true,
       );
       const note = await readNote(this.anki, created.noteId, collection);
-      if (!sameFields(note, receipt.fields))
+      if (!sameFields(note, payload.fields))
         throw new MappedCardError('Created note could not be verified.');
       const done: MappedReceipt = {
         ...receipt,
@@ -251,7 +260,7 @@ export class MappedDeliveryService {
         noteId: created.noteId,
         cardIds: created.cardIds,
       };
-      await this.save(manifest, done);
+      await this.save(done);
       return {
         ...toItem(done),
         intent: 'create',
@@ -260,13 +269,13 @@ export class MappedDeliveryService {
     } catch (error) {
       if (refusedByAnki(error)) {
         // Anki rejected the note outright, so nothing was created.
-        await this.forget(manifest, receipt.cardId);
+        await this.forget(receipt.cardId);
         throw new MappedCardError(
           'Anki refused this note. Another note of this type may already have the same first field. Change the card, approve it, and send again.',
         );
       }
       const ambiguous: MappedReceipt = { ...receipt, state: 'ambiguous' };
-      await this.save(manifest, ambiguous);
+      await this.save(ambiguous);
       return {
         ...toItem(ambiguous),
         intent: 'omit',
@@ -277,7 +286,6 @@ export class MappedDeliveryService {
   }
 
   private async adopt(
-    manifest: Manifest,
     receipt: MappedReceipt,
     note: Note,
   ): Promise<MappedDeliveryItem> {
@@ -287,7 +295,7 @@ export class MappedDeliveryService {
       noteId: note.id,
       cardIds: note.cardIds,
     };
-    await this.save(manifest, done);
+    await this.save(done);
     return {
       ...toItem(done),
       intent: 'reconcile',
@@ -355,7 +363,9 @@ export class MappedDeliveryService {
       );
     const [found] = tagged;
     if (found)
-      return receipt && sameFields(found, receipt.fields)
+      return receipt &&
+        fieldsDigest(found.fields, fieldNames(approved.mapping)) ===
+          receipt.fieldsHash
         ? {
             item: {
               ...base,
@@ -401,34 +411,25 @@ export class MappedDeliveryService {
 
   /** The namespace is saved on first use, so media file names stay stable. */
   private async manifest(): Promise<Manifest> {
-    const saved = await readJsonFile(
-      this.path,
-      manifestSchema.nullable(),
-      null,
-    );
-    if (saved) return saved;
-    const created: Manifest = {
-      version: 1,
-      namespace: randomUUID(),
-      receipts: [],
-    };
-    await writeJsonFile(this.path, created);
-    return created;
+    return writeDatabase(this.dataDirectory, (db) => ({
+      namespace: noteTypeNamespace(db),
+      receipts: readNoteTypeReceipts(db),
+    }));
   }
 
-  private async forget(manifest: Manifest, cardId: string) {
-    manifest.receipts = manifest.receipts.filter(
-      (entry) => entry.cardId !== cardId,
+  private async forget(cardId: string) {
+    writeDatabase(this.dataDirectory, (db) =>
+      deleteNoteTypeReceipt(db, cardId),
     );
-    await writeJsonFile(this.path, manifestSchema.parse(manifest));
   }
 
-  private async save(manifest: Manifest, receipt: MappedReceipt) {
-    const updated = { ...receipt, updatedAt: new Date().toISOString() };
-    manifest.receipts = [
-      ...manifest.receipts.filter((entry) => entry.cardId !== receipt.cardId),
-      updated,
-    ];
-    await writeJsonFile(this.path, manifestSchema.parse(manifest));
+  private async save(receipt: MappedReceipt, settled?: SettledUpdate) {
+    const updated = mappedReceiptSchema.parse({
+      ...receipt,
+      updatedAt: new Date().toISOString(),
+    });
+    writeDatabase(this.dataDirectory, (db) =>
+      writeNoteTypeReceipt(db, updated, settled),
+    );
   }
 }

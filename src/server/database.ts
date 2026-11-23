@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { migrations } from './database-schema';
-import { finishLegacyImport, importLegacyFiles } from './legacy-import';
+import { importLegacyFiles, keepAsBackup, legacyFiles } from './legacy-import';
+import { importNoteTypeFiles, noteTypeFiles } from './note-type-import';
 
 /** All app data lives in this file in the data folder (docs/DATABASE.md). */
 export const databaseFile = 'app.db';
@@ -32,7 +33,7 @@ function open(folder: string): Database {
     db.exec('PRAGMA synchronous = NORMAL');
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA busy_timeout = 5000');
-    if (migrate(db, dataDirectory)) finishLegacyImport(dataDirectory);
+    migrate(db, dataDirectory);
   } catch (error) {
     db.close();
     throw error;
@@ -82,20 +83,29 @@ export function writeDatabase<T>(
   return withDatabase(dataDirectory, (db) => transaction(db, () => work(db)));
 }
 
-function migrate(db: Database, dataDirectory: string): boolean {
+/** The earlier files each migration imports, by migration index. */
+const imports = [
+  { run: importLegacyFiles, files: legacyFiles },
+  { run: importNoteTypeFiles, files: noteTypeFiles },
+];
+
+function migrate(db: Database, dataDirectory: string) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as {
     user_version: number;
   };
   if (version > migrations.length)
     throw new Error('The data was saved by a newer version of the app.');
-  let imported = false;
-  for (let next = version; next < migrations.length; next++)
-    transaction(db, () => {
+  for (let next = version; next < migrations.length; next++) {
+    const step = imports[next];
+    const imported = transaction(db, () => {
       db.exec(migrations[next]!);
-      if (next === 0) imported = importLegacyFiles(db, dataDirectory);
+      const found = step ? step.run(db, dataDirectory) : false;
       db.exec(`PRAGMA user_version = ${next + 1}`);
+      return found;
     });
-  return imported;
+    // Renamed only once the import is committed, so a failure keeps them.
+    if (step && imported) keepAsBackup(dataDirectory, step.files);
+  }
 }
 
 /** Reads one setting, or null. */

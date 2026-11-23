@@ -7,7 +7,6 @@ import type {
   MappedUpdatePreview,
   MappedUpdateResult,
 } from '../shared/mapped-update';
-import type { Mapping } from '../shared/mappings';
 import type { MappedCard } from '../shared/mapped-cards';
 import { storeMedia } from './anki-media';
 import { readCollection, readNote } from './mapped-anki-lookup';
@@ -15,7 +14,8 @@ import type { Collection, Note } from './mapped-anki-lookup';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard, MappedCardStore } from './mapped-card-store';
 import type { MappedDeliveryService } from './mapped-delivery-service';
-import { sameFields } from './mapped-payload';
+import { digest } from './digest';
+import { fieldNames, fieldsDigest, sameFields } from './mapped-payload';
 import type { Payload } from './mapped-payload';
 import type { MappedReceipt } from './mapped-receipts';
 import type { MappingService } from './mapping-service';
@@ -38,18 +38,6 @@ type Preview = {
   contentHash: string;
   payloadHash: string;
 };
-
-/** The fields the app manages: ignored fields stay as the user left them. */
-function managed(fields: Record<string, string>, mapping: Mapping) {
-  const ignored = new Set(
-    mapping.fields
-      .filter((field) => field.role === 'ignored')
-      .map((field) => field.name),
-  );
-  return Object.fromEntries(
-    Object.entries(fields).filter(([name]) => !ignored.has(name)),
-  );
-}
 
 /**
  * Updates delivered notes of mapped note types in place, from their saved,
@@ -91,12 +79,12 @@ export class MappedUpdateService {
       );
       if (note.state !== 'ready' || !anki || !payload || !approved)
         throw new MappedCardError(note.reason);
-      const changes = Object.entries(
-        managed(payload.fields, approved.mapping),
-      ).flatMap(([field, next]) => {
-        const current = anki.fields[field] ?? '';
-        return current === next ? [] : [{ field, current, next }];
-      });
+      const changes = Object.entries(payload.fields).flatMap(
+        ([field, next]) => {
+          const current = anki.fields[field] ?? '';
+          return current === next ? [] : [{ field, current, next }];
+        },
+      );
       const previewId = randomUUID();
       this.previews.set(previewId, {
         expires: Date.now() + 300_000,
@@ -126,12 +114,13 @@ export class MappedUpdateService {
       this.previews.delete(previewId);
       const collection = await readCollection(this.anki);
       const receipt = await this.receiptOf(preview.cardId);
-      const { note, payload, approved } = await this.inspect(
+      const { note, anki, payload, approved } = await this.inspect(
         receipt,
         collection,
       );
       if (
         note.state !== 'ready' ||
+        !anki ||
         !payload ||
         !approved ||
         payload.hash !== preview.payloadHash ||
@@ -140,22 +129,29 @@ export class MappedUpdateService {
         throw new MappedCardError(
           'The card, its audio, or the note changed; prepare the update again.',
         );
-      return this.apply(receipt, approved, payload, collection);
+      return this.apply(receipt, { approved, payload, anki }, collection);
     });
   }
 
   private async apply(
     receipt: MappedReceipt,
-    approved: ApprovedMappedCard,
-    payload: Payload,
+    {
+      approved,
+      payload,
+      anki,
+    }: { approved: ApprovedMappedCard; payload: Payload; anki: Note },
     collection: Collection,
   ): Promise<MappedUpdateResult> {
     const noteId = receipt.noteId!;
-    const fields = managed(payload.fields, approved.mapping);
+    const fields = payload.fields;
     for (const clip of payload.clips)
       await storeMedia(this.anki, clip, collection.session);
-    const pending = {
-      fields,
+    const pending: NonNullable<MappedReceipt['pending']> = {
+      updateId: randomUUID(),
+      // The note matched the receipt when this update was prepared.
+      beforeHash: receipt.fieldsHash,
+      identityHash: digest({ cardIds: anki.cardIds, tags: anki.tags }),
+      afterHash: fieldsDigest(fields, fieldNames(approved.mapping)),
       payloadHash: payload.hash,
       revision: approved.card.revision,
       contentHash: approved.card.contentHash,
@@ -174,7 +170,10 @@ export class MappedUpdateService {
       const after = await readNote(this.anki, noteId, collection);
       if (!sameFields(after, fields))
         throw new MappedCardError('The update could not be verified.');
-      await this.delivery.saveReceipt(finalized(receipt, pending));
+      await this.delivery.saveReceipt(finalized(receipt, pending), {
+        updateId: pending.updateId,
+        state: 'complete',
+      });
       return {
         cardId: receipt.cardId,
         noteId,
@@ -238,8 +237,7 @@ export class MappedUpdateService {
       ...base,
       tagMissing: !anki.tags.includes(sourceTag(receipt.cardId)),
     };
-    const sentMapping = await this.mappings.get(sent.mappingId);
-    if (!sameFields(anki, managed(sent.fields, sentMapping)))
+    if (!(await this.matches(anki, sent.mappingId, sent.fieldsHash)))
       return result(
         'edited',
         'This note was edited in Anki. Updating is blocked so your edit isn’t overwritten.',
@@ -267,7 +265,7 @@ export class MappedUpdateService {
     } catch {
       return done(
         'stale',
-        'The note type changed. Save a new mapping and move the card to it to update this note.',
+        'The note type changed. Save its structure again and move the card to it to update this note.',
       );
     }
     if (!isApprovedCard(card))
@@ -284,10 +282,7 @@ export class MappedUpdateService {
         async (approved) => {
           const payload = await this.delivery.payloadFor(approved);
           // Only managed fields are written, so only they count as a change.
-          const changed = !sameFields(
-            anki,
-            managed(payload.fields, approved.mapping),
-          );
+          const changed = !sameFields(anki, payload.fields);
           return changed
             ? done('ready', 'Ready to update in place.', { payload, approved })
             : done('up-to-date', 'Matches what the app sent.');
@@ -311,18 +306,31 @@ export class MappedUpdateService {
     receipt: MappedReceipt,
     anki: Note,
   ): Promise<MappedReceipt | null> {
-    if (!receipt.pending) return receipt;
-    if (sameFields(anki, receipt.pending.fields)) {
-      const done = finalized(receipt, receipt.pending);
-      await this.delivery.saveReceipt(done);
+    const { pending } = receipt;
+    if (!pending) return receipt;
+    if (await this.matches(anki, pending.mappingId, pending.afterHash)) {
+      const done = finalized(receipt, pending);
+      await this.delivery.saveReceipt(done, {
+        updateId: pending.updateId,
+        state: 'complete',
+      });
       return done;
     }
-    const sentMapping = await this.mappings.get(receipt.mappingId);
-    if (!sameFields(anki, managed(receipt.fields, sentMapping))) return null;
+    if (!(await this.matches(anki, receipt.mappingId, receipt.fieldsHash)))
+      return null;
     const cleared = { ...receipt };
     delete cleared.pending;
-    await this.delivery.saveReceipt(cleared);
+    await this.delivery.saveReceipt(cleared, {
+      updateId: pending.updateId,
+      state: 'not-applied',
+    });
     return cleared;
+  }
+
+  /** True when the note's fields, as the structure lists them, have this hash. */
+  private async matches(anki: Note, structureId: string, hash: string) {
+    const structure = await this.mappings.get(structureId);
+    return fieldsDigest(anki.fields, fieldNames(structure)) === hash;
   }
 
   private async receiptOf(cardId: string): Promise<MappedReceipt> {
@@ -341,7 +349,7 @@ function finalized(
 ): MappedReceipt {
   const next: MappedReceipt = {
     ...receipt,
-    fields: { ...receipt.fields, ...pending.fields },
+    fieldsHash: pending.afterHash,
     payloadHash: pending.payloadHash,
     revision: pending.revision,
     contentHash: pending.contentHash,

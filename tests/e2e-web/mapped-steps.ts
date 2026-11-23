@@ -2,36 +2,43 @@ import type { Page } from '@playwright/test';
 import { expect } from './fixtures';
 import { openView } from './steps';
 
-export async function chooseRole(page: Page, field: string, role: string) {
-  await page
-    .getByRole('combobox', { name: `Role for ${field}`, exact: true })
-    .selectOption(role);
+/** One field's row in the structure table on the Note types page. */
+export function fieldRow(page: Page, field: string) {
+  return page.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: field, exact: true }),
+  });
 }
 
-/** Maps Word + sentence the way the other mapped-note tests expect. */
+/** Ticks Needs audio for a field and chooses where its sound goes. */
+export async function needsAudio(
+  page: Page,
+  field: string,
+  soundGoesIn: string,
+) {
+  await fieldRow(page, field)
+    .getByRole('checkbox', { name: 'Needs audio' })
+    .check();
+  await page
+    .getByRole('combobox', { name: `Sound for ${field} goes in` })
+    .selectOption(soundGoesIn);
+}
+
+/** Saves the Word + sentence structure the way the other note-type tests expect. */
 export async function mapWordSentence(page: Page) {
   await openView(page, 'Note types');
   await page
     .getByRole('list', { name: 'Note types' })
     .getByRole('button', { name: /Word \+ sentence/ })
     .click();
-  await page.getByRole('button', { name: 'Map fields' }).click();
-  await chooseRole(page, 'Word', 'Vocabulary target');
-  await chooseRole(page, 'Sentence', 'Examples (one per line)');
-  await chooseRole(page, 'Word audio', 'Audio');
-  await chooseRole(page, 'Sentence audio', 'Audio');
-  await chooseRole(page, 'Notes', 'Not managed by the app');
-  await page
-    .getByRole('combobox', { name: 'Word audio voices' })
-    .selectOption('Word');
-  await page
-    .getByRole('combobox', { name: 'Sentence audio voices' })
-    .selectOption('Sentence');
-  const definition = page.getByRole('row', { name: /Definition/ });
-  await definition.getByRole('checkbox', { name: 'Required' }).check();
-  await page.getByRole('button', { name: 'Save mapping' }).click();
+  await page.getByRole('button', { name: 'Set up fields' }).click();
+  await needsAudio(page, 'Word', 'Word audio');
+  await needsAudio(page, 'Sentence', 'Sentence audio');
+  await fieldRow(page, 'Definition')
+    .getByRole('checkbox', { name: 'Required' })
+    .check();
+  await page.getByRole('button', { name: 'Save structure' }).click();
   await expect(
-    page.getByText('Mapping saved in the app. Nothing in Anki changed.'),
+    page.getByText('Structure saved in the app. Nothing in Anki changed.'),
   ).toBeVisible();
 }
 

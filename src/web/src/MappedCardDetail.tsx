@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import {
-  managedFields,
-  mappedCardLabel,
-  missingRequired,
-} from '../../shared/mapped-cards';
+import { mappedCardLabel, missingRequired } from '../../shared/mapped-cards';
 import type { MappedCard, MappedWorkspace } from '../../shared/mapped-cards';
+import { soundFields, textFields } from '../../shared/mappings';
 import type { Mapping } from '../../shared/mappings';
 import {
   approveMappedCard,
@@ -13,8 +10,7 @@ import {
   updateMappedCard,
   WorkspaceConflictError,
 } from './api';
-import { roleLabels } from './mappingDraft';
-import { draftFrom, fieldsFrom, isApproved, isListRole } from './mappedDraft';
+import { draftFrom, isApproved } from './mappedDraft';
 import type { MappedDraft } from './mappedDraft';
 import { MappedCardPreview } from './MappedCardPreview';
 import { MappedAudioSection } from './MappedAudioSection';
@@ -30,7 +26,7 @@ function failureText(failure: unknown): string {
   return 'The request failed. Check that Anki is running, then try again.';
 }
 
-/** Editing controls built from the mapping, in field order. */
+/** A text box per text field of the structure, in field order. */
 function MappedFieldsEditor({
   mapping,
   draft,
@@ -40,17 +36,21 @@ function MappedFieldsEditor({
   draft: MappedDraft;
   onDraft: (draft: MappedDraft) => void;
 }) {
-  const ignored = mapping.fields.filter((field) => field.role === 'ignored');
+  const sound = [...soundFields(mapping.fields)];
   return (
     <div className="mapped-fields">
-      {managedFields(mapping).map((field) => {
-        const list = isListRole(field.role);
-        const meta = `${roleLabels[field.role]}${field.required ? ' · required' : ''}`;
+      {textFields(mapping).map((field) => {
+        const meta = [
+          field.required ? 'required' : 'optional',
+          field.needsAudio ? 'needs audio' : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
         return (
-          <label key={field.name} className={list ? 'wide' : undefined}>
+          <label key={field.name}>
             {field.name} <span className="card-meta">{meta}</span>
             <textarea
-              rows={list ? 3 : 1}
+              rows={2}
               value={draft[field.name] ?? ''}
               onChange={(event) =>
                 onDraft({ ...draft, [field.name]: event.target.value })
@@ -59,10 +59,10 @@ function MappedFieldsEditor({
           </label>
         );
       })}
-      {ignored.length ? (
+      {sound.length ? (
         <p className="card-meta wide">
-          {ignored.map((field) => field.name).join(', ')} isn’t managed by the
-          app and is left empty. Editing any field clears approval.
+          {sound.join(', ')} {sound.length === 1 ? 'holds' : 'hold'} sound
+          filled in by the app. Editing any field clears approval.
         </p>
       ) : null}
     </div>
@@ -82,12 +82,12 @@ function MoveNotice({
   return (
     <div className="status warning" role="status">
       <p>
-        This card uses an older mapping of {noteTypeName}. Move the cards of
-        that mapping to the newest one; values carry over by field name and
+        This card uses an older structure of {noteTypeName}. Move the cards of
+        that structure to the newest one; values carry over by field name and
         approval is cleared.
       </p>
       <button type="button" disabled={busy} onClick={onMove}>
-        Move cards to the newest mapping
+        Move cards to the newest structure
       </button>
     </div>
   );
@@ -182,7 +182,7 @@ export function MappedCardDetail({
           onMove={() =>
             void run(() => moveMappedCards(mapping.id, newest.id), {
               tone: 'success',
-              text: 'Cards moved to the newest mapping. Review and approve each one again.',
+              text: 'Cards moved to the newest structure. Review and approve each one again.',
             })
           }
         />
@@ -207,7 +207,7 @@ export function MappedCardDetail({
               () =>
                 updateMappedCard(card.id, {
                   expectedRevision: card.revision,
-                  fields: fieldsFrom(mapping, draft),
+                  fields: draftFrom(mapping, draft),
                   included,
                 }),
               {

@@ -106,7 +106,6 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     notes,
     noteTypes: { noteTypes, preview, mappings },
     preferences: new PreferencesStore(dataDirectory),
-    keepAudio: () => mappedAudio.audioKeys(),
     mappedCards: {
       cards: mappedCards,
       mappings,

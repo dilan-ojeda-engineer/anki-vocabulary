@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+import { digest } from './digest';
 import { ankiFieldValues } from './mapped-anki';
 import type { MappedClip } from './mapped-audio-service';
 import type { ApprovedMappedCard } from './mapped-card-store';
 import type { Note } from './mapped-anki-lookup';
+import type { Mapping } from '../shared/mappings';
 
 export const sha = (value: string) =>
   createHash('sha256').update(value).digest('hex');
@@ -39,6 +41,22 @@ export function buildPayload(
     sounds,
   );
   return { fields, clips: named, hash: sha(JSON.stringify(fields)) };
+}
+
+/** A structure's field names, in the note type's order. */
+export const fieldNames = (mapping: Mapping) =>
+  mapping.fields.map((field) => field.name);
+
+/**
+ * Hash of the named fields' values, in order. Receipts keep only this, so a
+ * note is compared with what was sent without storing its text. Fields added
+ * to the note type later are not part of it.
+ */
+export function fieldsDigest(
+  fields: Readonly<Record<string, string>>,
+  names: readonly string[],
+): string {
+  return digest(names.map((name) => [name, fields[name] ?? '']));
 }
 
 /** True when the note holds exactly these field values. */

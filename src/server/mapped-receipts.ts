@@ -4,8 +4,10 @@ import type { MappedDeliveryItem } from '../shared/mapped-delivery';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard } from './mapped-card-store';
 import { mappedCardLabel } from '../shared/mapped-cards';
+import { fieldsDigest } from './mapped-payload';
 
 const ankiId = z.string().regex(/^[1-9][0-9]*$/);
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const mappedReceiptSchema = z.strictObject({
   cardId: z.uuid(),
@@ -19,8 +21,8 @@ export const mappedReceiptSchema = z.strictObject({
   fingerprint: z.string(),
   revision: z.number().int().positive(),
   contentHash: z.string(),
-  /** Every field exactly as written to Anki. */
-  fields: z.record(z.string(), z.string()),
+  /** Hash of the structure's fields as written to Anki (fieldsDigest); no values are kept. */
+  fieldsHash: hash,
   payloadHash: z.string(),
   state: z.enum(['creating', 'ambiguous', 'complete']),
   noteId: ankiId.nullable(),
@@ -29,7 +31,12 @@ export const mappedReceiptSchema = z.strictObject({
   /** An update sent to Anki whose outcome is not confirmed yet. */
   pending: z
     .strictObject({
-      fields: z.record(z.string(), z.string()),
+      updateId: z.uuid(),
+      /** The note's fields and its card IDs and tags just before the update. */
+      beforeHash: hash,
+      identityHash: hash,
+      /** The fields the update writes, by its structure. */
+      afterHash: hash,
       payloadHash: z.string(),
       revision: z.number().int().positive(),
       contentHash: z.string(),
@@ -141,7 +148,7 @@ export function newReceipt(
     fingerprint: mapping.fingerprint,
     revision: card.revision,
     contentHash: card.contentHash,
-    fields: payload.fields,
+    fieldsHash: fieldsDigest(payload.fields, Object.keys(payload.fields)),
     payloadHash: payload.hash,
     state: 'creating',
     noteId: null,

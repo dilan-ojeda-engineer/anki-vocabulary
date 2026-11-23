@@ -1,6 +1,7 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { tamper } from '../helpers/database';
 import { afterEach, expect, it } from 'vitest';
 import {
   currentMapping,
@@ -9,6 +10,11 @@ import {
 } from '../../src/shared/mappings';
 import type { MappingField } from '../../src/shared/mappings';
 import { MappingService } from '../../src/server/mapping-service';
+import {
+  changeRow,
+  describeField,
+  initialRows,
+} from '../../src/web/src/mappingDraft';
 import { NoteTypeService } from '../../src/server/note-type-service';
 import { noteTypeListSchema } from '../../src/shared/note-types';
 import { addNoteType, fakeAnki, wordSentenceType } from '../helpers/fake-anki';
@@ -25,44 +31,73 @@ const names = wordSentenceType.fields;
 const replace = (index: number, field: MappingField) =>
   wordSentenceFields.map((item, at) => (at === index ? field : item));
 
-it('accepts a complete mapping and explains each broken rule', () => {
+const plain = (name: string, required = false): MappingField => ({
+  name,
+  required,
+  needsAudio: false,
+  soundField: null,
+});
+
+it('accepts a complete structure and explains each broken rule', () => {
   expect(mappingIssues(names, wordSentenceFields)).toEqual([]);
   expect(mappingIssues(names, wordSentenceFields.slice(1))).toEqual([
-    'Every field of the note type must be mapped once, in order.',
+    'Every field of the note type must be listed once, in order.',
   ]);
   expect(
     mappingIssues(
       names,
-      replace(0, { name: 'Word', role: 'target', required: false }),
-    ),
-  ).toEqual([expect.stringContaining('The first field (Word) must be')]);
-  expect(
-    mappingIssues(names, replace(0, { name: 'Word', role: 'ignored' }))[0],
-  ).toContain('first field');
-  expect(
-    mappingIssues(
-      names,
-      replace(1, { name: 'Definition', role: 'target', required: true }),
-    ),
-  ).toEqual(['Choose at most one vocabulary target.']);
-  expect(
-    mappingIssues(
-      names,
-      replace(4, {
-        name: 'Sentence audio',
-        role: 'audio',
-        source: 'Definition',
-      }),
+      replace(0, { ...wordSentenceFields[0]!, required: false }),
     ),
   ).toEqual([
-    'Sentence audio must voice a vocabulary target or examples field.',
+    expect.stringContaining('The first field (Word) must be required'),
   ]);
+  // The first field can't put its sound in itself.
   expect(
     mappingIssues(
       names,
-      replace(4, { name: 'Sentence audio', role: 'audio', source: 'Word' }),
+      replace(0, { ...wordSentenceFields[0]!, soundField: null }),
     ),
-  ).toEqual(['Only one audio field can voice Word.']);
+  ).toEqual([
+    "The first field's sound must go in another field, not in Word itself.",
+  ]);
+  // Another field can: Sentence keeps its sound after its text.
+  expect(
+    mappingIssues(
+      names,
+      replace(2, { ...wordSentenceFields[2]!, soundField: null }),
+    ),
+  ).toEqual([]);
+  // A sound field can't be required or need audio itself.
+  expect(mappingIssues(names, replace(3, plain('Word audio', true)))).toEqual([
+    "Word audio holds Word's sound, so it can't be required or need audio.",
+  ]);
+  // Two fields can't share one sound field.
+  expect(
+    mappingIssues(
+      names,
+      replace(2, { ...wordSentenceFields[2]!, soundField: 'Word audio' }),
+    ),
+  ).toEqual(["Word audio can hold only one field's sound."]);
+  // The sound goes into a real, different field.
+  expect(
+    mappingIssues(
+      names,
+      replace(2, { ...wordSentenceFields[2]!, soundField: 'Sentence' }),
+    ),
+  ).toEqual(["Choose where Sentence's sound goes."]);
+  expect(
+    mappingIssues(
+      names,
+      replace(1, { ...plain('Definition', true), soundField: 'Notes' }),
+    ),
+  ).toEqual(["Definition doesn't need audio, so its sound can't go anywhere."]);
+  // The first field can't hold another field's sound.
+  expect(
+    mappingIssues(
+      names,
+      replace(2, { ...wordSentenceFields[2]!, soundField: 'Word' }),
+    ),
+  ).toEqual(expect.arrayContaining([expect.stringContaining('first field')]));
 });
 
 async function setup() {
@@ -90,7 +125,7 @@ it('saves mappings that survive a restart, reusing the ID only for an identical 
   expect((await service.save(request)).id).toBe(first.id);
   const changed = await service.save({
     ...request,
-    fields: replace(1, { name: 'Definition', role: 'text', required: false }),
+    fields: replace(1, plain('Definition')),
   });
   expect(changed.id).not.toBe(first.id);
 
@@ -141,7 +176,7 @@ it('refuses cloze note types and invalid mappings', async () => {
     service.save({
       noteTypeId: cloze,
       fingerprint,
-      fields: [{ name: 'Text', role: 'text', required: true }],
+      fields: [plain('Text', true)],
     }),
   ).rejects.toMatchObject({ code: 'not-mappable' });
   await expect(
@@ -153,16 +188,15 @@ it('refuses cloze note types and invalid mappings', async () => {
   ).rejects.toMatchObject({ code: 'invalid' });
 });
 
-it('fails closed on a malformed mappings file', async () => {
-  const { directory, service } = await setup();
-  await writeFile(
-    join(directory, 'mappings.json'),
-    '{"version":1,"mappings":[{"id":1}]}',
-  );
+it('fails closed on a damaged saved structure', async () => {
+  const { directory, service, id, fingerprint } = await setup();
+  await service.save({
+    noteTypeId: id,
+    fingerprint,
+    fields: wordSentenceFields,
+  });
+  tamper(directory, "UPDATE note_type_structures SET fingerprint = 'damaged'");
   await expect(service.list()).rejects.toThrow();
-  expect(await readFile(join(directory, 'mappings.json'), 'utf8')).toContain(
-    '"id":1',
-  );
 });
 
 it('saves over HTTP only with the session token and reports why a mapping is refused', async () => {
@@ -189,4 +223,39 @@ it('saves over HTTP only with the session token and reports why a mapping is ref
     mappings: unknown[];
   };
   expect(list.mappings).toHaveLength(1);
+});
+
+it('keeps settings by field name and clears a field that starts holding sound', () => {
+  const previous = mappingSchema.parse({
+    id: crypto.randomUUID(),
+    name: 'Word + sentence',
+    ankiProfile: 'Disposable',
+    noteTypeId: '1',
+    noteTypeName: 'Word + sentence',
+    fingerprint: 'f'.repeat(64),
+    fields: wordSentenceFields,
+    templates: ['Recognition'],
+    savedAt: new Date().toISOString(),
+  });
+  // A field added in Anki starts unticked; the others keep their settings.
+  const rows = initialRows([...names, 'Picture'], previous);
+  expect(rows.slice(0, -1)).toEqual(wordSentenceFields);
+  expect(rows.at(-1)).toEqual(plain('Picture'));
+  // Choosing Picture for Definition's sound makes Picture sound only.
+  const required = changeRow(rows, 6, plain('Picture', true));
+  const voiced = changeRow(required, 1, {
+    ...plain('Definition', true),
+    needsAudio: true,
+    soundField: 'Picture',
+  });
+  expect(voiced[6]).toEqual(plain('Picture'));
+  expect(mappingIssues([...names, 'Picture'], voiced)).toEqual([]);
+  // Unticking Needs audio forgets where the sound went.
+  expect(changeRow(voiced, 1, { ...voiced[1]!, needsAudio: false })[1]).toEqual(
+    plain('Definition', true),
+  );
+  expect(describeField(voiced[6]!, voiced)).toBe("holds Definition's sound");
+  expect(describeField(voiced[2]!, voiced)).toBe(
+    'optional, needs audio, sound goes in Sentence audio',
+  );
 });
