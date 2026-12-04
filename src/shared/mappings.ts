@@ -119,7 +119,7 @@ export function mappingIssues(
     );
   if (first.needsAudio && first.soundField === null)
     issues.push(
-      `The first field's sound must go in another field, not in ${first.name} itself.`,
+      `The first field's sound must go in another field, not in ${first.name} itself, so its text stays plain for Anki's duplicate check. If no field is free, add one to the note type in Anki.`,
     );
   const used = new Set<string>();
   for (const field of fields) {

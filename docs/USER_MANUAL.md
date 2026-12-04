@@ -1,8 +1,8 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.5
+**Manual version:** 1.6
 
-**Date:** November 23, 2026
+**Date:** December 4, 2026
 
 **Application version:** `0.1.0-dev.0` (local web app)
 
@@ -549,7 +549,7 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 3. For each field that needs audio, choose in **Sound goes in** where the clip goes: **This field** (the sound follows the field's text) or another field. A field you pick there shows _Holds Word's sound_ (for example) and has no settings of its own.
 4. Fix anything listed under the table, then choose **Save structure** (**Save new structure version** after a change).
 
-**Rules the app checks:** the first field is required, can't hold another field's sound, and can't use **This field** (Anki rejects a note whose first field is empty). A field that holds another field's sound can't be required or need audio itself, and it holds only one field's sound.
+**Rules the app checks:** the first field is required, can't hold another field's sound, and can't use **This field**: Anki rejects a note whose first field is empty, and uses the first field's text to spot duplicate notes, so a sound clip there would hide duplicates. To give the first field audio, pick another field in **Sound goes in**; if no field is free, add one (for example _WordAudio_) to the note type in Anki first. A field that holds another field's sound can't be required or need audio itself, and it holds only one field's sound.
 
 **Result:** _Structure saved in the app. Nothing in Anki changed._ The note type shows **Structure saved**. If the note type later changes in Anki (fields or templates, not styling), it shows **Changed in Anki – review** and its cards can't be approved, voiced, sent, or updated until you save the structure again. The editor keeps your settings for fields whose names still match; a new field starts with nothing ticked.
 

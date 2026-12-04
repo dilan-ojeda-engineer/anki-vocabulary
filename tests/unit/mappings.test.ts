@@ -58,7 +58,7 @@ it('accepts a complete structure and explains each broken rule', () => {
       replace(0, { ...wordSentenceFields[0]!, soundField: null }),
     ),
   ).toEqual([
-    "The first field's sound must go in another field, not in Word itself.",
+    "The first field's sound must go in another field, not in Word itself, so its text stays plain for Anki's duplicate check. If no field is free, add one to the note type in Anki.",
   ]);
   // Another field can: Sentence keeps its sound after its text.
   expect(

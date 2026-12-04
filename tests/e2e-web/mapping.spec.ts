@@ -20,7 +20,7 @@ test('saves a note type structure, explains blocked saves, and asks for review a
   await expect(
     page.getByRole('list', { name: 'Structure checks' }),
   ).toContainText(
-    "The first field's sound must go in another field, not in Word itself.",
+    "The first field's sound must go in another field, not in Word itself, so its text stays plain for Anki's duplicate check.",
   );
   await page.getByRole('button', { name: 'Cancel' }).click();
 
