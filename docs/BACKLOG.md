@@ -4,7 +4,7 @@
 
 **Date:** November 22, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions are proposed and awaiting review; AV-051 through AV-057 were implemented for review on November 22, 2026, and AV-058 was run on the disposable real Anki profile with fake speech on November 22, 2026 and is in review. On November 22, 2026 the owner clarified the AV-039 requirements; the rework is AV-059 to AV-064, starting with the SQLite schema design (draft proposed). AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions were accepted by the owner on December 4, 2026; AV-051 through AV-057 were implemented for review on November 22, 2026, and AV-058 was run on the disposable real Anki profile with fake speech on November 22, 2026 and is in review. On November 22, 2026 the owner clarified the AV-039 requirements; the rework is AV-059 to AV-064. AV-059 (SQLite storage) and AV-060 (structure validation) were accepted by the owner on December 4, 2026; AV-061 to AV-064 are not started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -89,7 +89,7 @@ The owner approved this breakdown on November 22, 2026. It divides AV-039 into r
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-050 | Decide identity, mapping, fingerprint, approval, preview isolation, and content source for mapped note types | P2 / design gate | In review; decisions proposed November 22, 2026, awaiting owner acceptance | Unassigned / Unassigned | AV-037 |
+| AV-050 | Decide identity, mapping, fingerprint, approval, preview isolation, and content source for mapped note types | P2 / design gate | Done; accepted by the owner on December 4, 2026 (field roles since superseded by DEC-031) | Unassigned / Unassigned | AV-037 |
 | AV-051 | Read-only note-type browser with fields, templates, cards per note, and structure fingerprint | P2 / read-only | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-050 |
 | AV-052 | Isolated preview of a selected card template | P2 / read-only | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-051 |
 | AV-053 | Field mapping editor and saved mappings bound to collection, note type, and fingerprint | P2 / mapping | In review; implemented November 22, 2026 with fake Anki and fake speech; real Anki not yet run | Unassigned / Unassigned | AV-051 |
@@ -114,7 +114,7 @@ AV-052 and AV-053 can proceed in parallel once AV-051 lands. Nothing after AV-05
 - **Content source:** decide where content for non–English Coach notes comes from (manual entry, JSON import shaped by the mapping, or a per-profile prompt). Prefer the smallest option that serves the owner.
 - Identify which later tasks a decision changes, and update their criteria before they start.
 
-Proposal on November 22, 2026, on `feat/AV-039-mapped-note-types` (documentation only, no code): the decisions are in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md) and summarised as [DEC-030](DECISIONS.md#dec-030--mapped-note-types-design). In short: receipt plus an `av-source::<card id>` note tag (used for recovery) for identity, no note-type edits; six field roles in a server-saved mapping; a fingerprint of kind, fields, and templates (not CSS); approval that covers the mapping and fingerprint; a separately served, script-free, network-blocked sandboxed preview; JSON import keyed by field names; cloze unsupported. The criteria of AV-051 through AV-057 below now name these decisions. A review found no critical issues; its fixes are applied: the preview is served as its own document (the app's content security policy would block inline styles in a `srcdoc` frame), recovery is by tag search only (`notes.create` has no operation handle), updates need only the receipt's note ID, and stale-mapping, first-field, and audio rules are defined. Awaiting the owner's acceptance.
+Proposal on November 22, 2026, on `feat/AV-039-mapped-note-types` (documentation only, no code): the decisions are in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md) and summarised as [DEC-030](DECISIONS.md#dec-030--mapped-note-types-design). In short: receipt plus an `av-source::<card id>` note tag (used for recovery) for identity, no note-type edits; six field roles in a server-saved mapping; a fingerprint of kind, fields, and templates (not CSS); approval that covers the mapping and fingerprint; a separately served, script-free, network-blocked sandboxed preview; JSON import keyed by field names; cloze unsupported. The criteria of AV-051 through AV-057 below now name these decisions. A review found no critical issues; its fixes are applied: the preview is served as its own document (the app's content security policy would block inline styles in a `srcdoc` frame), recovery is by tag search only (`notes.create` has no operation handle), updates need only the receipt's note ID, and stale-mapping, first-field, and audio rules are defined. Accepted by the owner on December 4, 2026; by then the field roles had been replaced by DEC-031 (AV-060), and AV-063 is planned to replace the `av-source` tag identity.
 
 ### Proposed AV-051 — Note-type browser
 
@@ -208,8 +208,8 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
-| AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | In review; schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
-| AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | In review; implemented November 23, 2026 on `feat/AV-060-structure-validation` (DEC-031), with the note-type stores moved into the database; fake Anki and fake speech only | Unassigned / Unassigned | AV-059 |
+| AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | Done; accepted by the owner on December 4, 2026. Schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
+| AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Done; accepted by the owner on December 4, 2026. Implemented November 23, 2026 on `feat/AV-060-structure-validation` (DEC-031), with the note-type stores moved into the database; fake Anki and fake speech only | Unassigned / Unassigned | AV-059 |
 | AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Proposed, not started | Unassigned / Unassigned | AV-060 |
 | AV-062 | Card fields shown dynamically from the note type's structure | P2 / cards | Proposed, not started | Unassigned / Unassigned | AV-060 |
 | AV-063 | A duplicate first field updates the existing Anki note in place, replacing the `av-source` tag identity | P2 / delivery | Proposed, not started | Unassigned / Unassigned | AV-059, AV-060 |
@@ -221,7 +221,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 - **Real tables** for field values.
 - **Card content is temporary:** field values and audio are kept until the owner chooses **Clear sent cards**. After that, only the target value, the Anki note ID and hashes remain, and a cleared note is read back from Anki to change it. Clear sent cards is a new user-facing feature, so its manual section is written when it is built.
 
-**AV-059 evidence** (November 23, 2026, branch `feat/AV-059-sqlite-storage`, uncommitted when recorded). Ready for review, not Done.
+**AV-059 evidence** (November 23, 2026, branch `feat/AV-059-sqlite-storage`, committed as `cc0e679`). Accepted by the owner on December 4, 2026; the gaps listed under **Not run** were not closed before acceptance.
 
 - **Built:**
   - `database.ts` and migration 1 (identical to [DATABASE.md](DATABASE.md), checked by a unit test);
@@ -250,7 +250,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
   - an independent review.
 - **Owner's real data:** the first start of `npm run dev:web` imports the owner's workspace into `app.db` and renames the old files `*.imported`.
 
-**AV-060 evidence** (November 23, 2026, branch `feat/AV-060-structure-validation`, uncommitted when recorded). Ready for review, not Done. Decision: [DEC-031](DECISIONS.md#dec-031--structure-validation-instead-of-field-roles).
+**AV-060 evidence** (November 23, 2026, branch `feat/AV-060-structure-validation`, committed as `53136b2`, with the first-field message fix in `9f8b669`). Accepted by the owner on December 4, 2026; the gaps listed under **Not run** were not closed before acceptance. Decision: [DEC-031](DECISIONS.md#dec-031--structure-validation-instead-of-field-roles).
 
 - **Built:**
   - per field only **Required**, **Needs audio**, and **Sound goes in** (**This field** or another field), checked by the server and explained in the editor on the **Note types** page (**What each field needs**);
