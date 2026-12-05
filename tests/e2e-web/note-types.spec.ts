@@ -47,8 +47,11 @@ test('Note types shows Anki as unavailable instead of an empty list', async ({
   await openView(page, 'Settings');
   await page.getByRole('button', { name: 'Reconnect' }).click();
   await openView(page, 'Note types');
+  // The closed Import panel holds the same notice, so look in the view only.
   await expect(
-    page.getByText(/reconnect in Settings to see its note types/),
+    page
+      .getByRole('main')
+      .getByText(/reconnect in Settings to see its note types/),
   ).toBeVisible();
   await expect(page.getByRole('list', { name: 'Note types' })).toHaveCount(0);
 });

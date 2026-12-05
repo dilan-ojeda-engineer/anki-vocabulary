@@ -110,6 +110,12 @@ Status: Decided by the owner on November 22–23, 2026 (AV-039 rework); implemen
 
 For each of their note types, the owner sets a **structure**: per field only **Required** and **Needs audio**, and for a field that needs audio, where its sound goes (**This field**, after the text, or another field). Cards are checked against the structure. Every field is plain text; there are no list, target, example, or ignored roles. A field that needs audio gets one clip for its whole text. A field chosen to hold another field's sound has no text of its own, isn't required, doesn't need audio, and holds one field's sound only. The first field is required, can't hold sound, and can't use **This field**. When the note type changes in Anki, the owner reviews and saves the structure again (settings kept by field name) before its cards can be approved, voiced, sent, or updated. Structures saved with roles are converted once: an audio field voicing X becomes "X needs audio, sound goes in that field", lists become one line per entry, and unsent cards lose approval and audio choice. Roles were dropped because the owner wanted only these two settings; per-line clips and an editable text box for sound fields were rejected as more than needed. Stored as `note_type_structures` and `structure_fields` in [DATABASE.md](DATABASE.md).
 
+### DEC-032 — The app never creates note types or decks in Anki
+
+Status: Decided by the owner on December 4, 2026, during AV-061. Supersedes the app-owned English Coach note type of AV-034 and AV-037 ([ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md), [AI_GENERATION.md](AI_GENERATION.md)); the removal is not built yet.
+
+The app never creates a note type, a deck, or any other structure in Anki; it only adds notes and their audio to note types and decks the owner made. English Coach stops being a built-in note type: the app's English Coach profile, its cards, and their history in the app's database are removed, and nothing is deleted in Anki (notes already sent stay where they are). English Coach content goes into a note type the owner makes, with a structure set in **Note types**, like any other. Every input format (card text, JSON, CSV, TSV) works for any note type with a saved structure, using its field names; card text uses the field names as headings. The formats are built in AV-061; the removal is a later task, started only with the owner's approval.
+
 ## Lightweight architecture decision format
 
 For a consequential decision that needs more detail, add a short record here or a linked document:

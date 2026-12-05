@@ -1,6 +1,6 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.6
+**Manual version:** 1.7
 
 **Date:** December 4, 2026
 
@@ -156,7 +156,7 @@ Use this to add new cards to your workspace.
 
 **Steps:**
 
-1. Choose **+ Import cards** in the header. The import panel opens.
+1. Choose **+ Import cards** in the header. The import panel opens with **Note type** set to **English Coach (built in)**. For your own note types, see [section 26](#26-import-and-review-mapped-cards).
 2. Choose the **Input format**. It starts with your default from Settings, and choosing a file sets it from the file name.
 3. Paste the text into **Card text or file contents**, or use **Or choose a UTF-8 file**.
 4. Choose **Preview import**. Each card is shown with its status; cards with problems are marked **Needs attention**.
@@ -484,6 +484,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 | The note was edited outside the app                                            | The note was changed directly in Anki                        | Follow [section 15](#15-when-a-note-was-changed-in-anki)                                                                   |
 | _Save or discard your edits before switching views._                           | Unsaved edits                                                | Save or discard them                                                                                                       |
 | _File is larger than 2 MB._                                                    | The import file is too large                                 | Split the file                                                                                                             |
+| A note type is greyed out in **Note type** when importing                      | It has no structure yet, changed in Anki since its structure was saved, or is a cloze note type | In **Note types**, set up or review its structure ([section 25](#25-set-a-note-types-structure)); cloze note types are not supported |
 | _The saved key could not be unlocked._                                         | The encrypted key can't be read on this account or device    | Replace or remove the key                                                                                                  |
 
 ### 21. Privacy and your data
@@ -497,7 +498,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 ### 22. Current limits
 
 - **Clear sent cards** clears English Coach cards only. Cards for your own note types are kept in full until a later version.
-- Besides English Coach, you can set a structure for your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Their cards are imported from JSON only, each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
+- Besides English Coach, you can set a structure for your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Their cards can be imported in every input format, using the note type's field names; each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
 - Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).
 - The app doesn't generate card text; you import cards you prepared.
@@ -557,13 +558,13 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 
 ### 26. Import and review mapped cards
 
-**Before you start:** the note type shows **Structure saved**, and Anki is running (the app checks the structure is still current).
+**Before you start:** the note type shows **Structure saved** in **Note types**, and Anki is running (the app checks the structure is still current).
 
 **Steps:**
 
-1. Choose **+ Import cards**, then in **Card type** choose the note type marked _(mapped)_.
-2. Paste a JSON array into **JSON**: one object per card, keyed by field names, each value a string. Leave out fields that hold another field's sound.
-3. Choose **Preview import**, tick the valid cards, and choose **Save selected cards**.
+1. Choose **+ Import cards**, then choose your note type in **Note type**. The list shows every note type in Anki, read again each time the panel opens. Only note types with **Structure saved** can be chosen; the others are greyed out with their status: _No structure yet_ or _Changed in Anki – review_ (set up or review the structure, [section 25](#25-set-a-note-types-structure)), or _Not supported_ (cloze). Without Anki, only **English Coach (built in)** is offered.
+2. Choose the **Input format** and paste into **Card text or file contents**, or use **Or choose a UTF-8 file**. Every format uses the note type's field names, and every value is text: in **Official card text**, each field starts with its name and a colon (like `Word:`) and cards are separated by `---`; a **JSON array** has one object per card keyed by field names; **CSV** and **TSV** name the columns with field names in the first row. Leave out fields that hold another field's sound. The panel lists the note type's required fields, and the placeholder shows each format with your field names. Details: [IMPORT_FORMATS.md](IMPORT_FORMATS.md#your-own-note-types).
+3. Choose **Preview import**. Each card is checked against the saved structure: a key that isn't a field, a field that holds sound, a value that isn't text, or an empty required field marks it **Needs attention**. Tick the valid cards and choose **Save selected cards**.
 4. In **Cards**, choose **Mapped note type cards** to see them. Select a card: it has a text box for every field except those that hold sound, each marked _required_ or _optional_ and _needs audio_. Edit its fields and choose **Save changes**, or **Discard edits**.
 5. Choose **Preview saved card** with a **Card template** to see it as Anki would.
 6. Choose **Approve this revision**.

@@ -48,10 +48,17 @@ export async function importAndApproveMapped(page: Page, json: string) {
   await page.getByRole('button', { name: /Import cards/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Import cards' });
   await dialog
-    .getByRole('combobox', { name: 'Card type' })
+    .getByRole('combobox', { name: 'Note type' })
     .last()
-    .selectOption({ label: 'Word + sentence (mapped)' });
-  await dialog.getByRole('textbox', { name: 'JSON' }).fill(json);
+    .selectOption({ label: 'Word + sentence' });
+  await dialog
+    .getByRole('combobox', { name: 'Input format' })
+    .last()
+    .selectOption({ label: 'JSON array' });
+  await dialog
+    .getByRole('textbox', { name: 'Card text or file contents' })
+    .last()
+    .fill(json);
   await dialog.getByRole('button', { name: 'Preview import' }).click();
   await dialog.getByRole('button', { name: 'Save selected cards' }).click();
   await page.getByRole('button', { name: 'Approve this revision' }).click();

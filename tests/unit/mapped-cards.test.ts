@@ -31,7 +31,7 @@ async function setup() {
 
 async function importTwo(world: Awaited<ReturnType<typeof setup>>) {
   return world.cards.add(
-    { mappingId: world.mapping.id, text: wordSentenceJson },
+    { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
     [1, 2],
   );
 }
@@ -40,6 +40,7 @@ it('reads JSON keyed by field names and reports each problem per entry', async (
   const world = await setup();
   const preview = await world.cards.previewImport({
     mappingId: world.mapping.id,
+    format: 'json',
     text: wordSentenceJson,
   });
   expect(preview.entries.map((entry) => entry.issues)).toEqual([
@@ -75,6 +76,7 @@ it('reads JSON keyed by field names and reports each problem per entry', async (
   );
   const invalid = await world.cards.previewImport({
     mappingId: world.mapping.id,
+    format: 'json',
     text: '{',
   });
   expect(invalid.entries[0]!.issues[0]!.message).toBe(
@@ -82,11 +84,131 @@ it('reads JSON keyed by field names and reports each problem per entry', async (
   );
 });
 
+it('reads card text, CSV, and TSV by field name, checked like JSON', async () => {
+  const world = await setup();
+  const preview = (format: 'paste' | 'csv' | 'tsv', text: string) =>
+    world.cards.previewImport({ mappingId: world.mapping.id, format, text });
+  const issues = async (format: 'paste' | 'csv' | 'tsv', text: string) =>
+    (await preview(format, text)).entries.map((entry) =>
+      entry.issues.map((issue) => issue.message),
+    );
+  const resilient = {
+    Word: 'resilient',
+    Definition: 'able to recover quickly',
+    Sentence: 'She stayed resilient.\nTowns can be resilient.',
+    Notes: '',
+  };
+
+  // Headings match any letter case and bold markers; a colon in the text is text.
+  const cardText = await preview(
+    'paste',
+    [
+      '**word:** resilient',
+      'Definition:',
+      'able to recover quickly',
+      'SENTENCE:',
+      'She stayed resilient.',
+      'Towns can be resilient.',
+      '---',
+      'Word: thrive',
+      'Definition: to grow well',
+      'Notes: Tip: plants',
+    ].join('\n'),
+  );
+  expect(cardText.entries.map((entry) => entry.fields)).toEqual([
+    resilient,
+    {
+      Word: 'thrive',
+      Definition: 'to grow well',
+      Sentence: '',
+      Notes: 'Tip: plants',
+    },
+  ]);
+  expect(cardText.entries[0]!.originalText).toMatch(/^\*\*word:\*\* resilient/);
+
+  const csv = await preview(
+    'csv',
+    'Word,Definition,Sentence\nresilient,able to recover quickly,"She stayed resilient.\nTowns can be resilient."\n',
+  );
+  expect(csv.entries.map((entry) => entry.fields)).toEqual([resilient]);
+  const tsv = await preview('tsv', 'Word\tDefinition\nthrive\tto grow well');
+  expect(tsv.entries[0]!.fields).toMatchObject({ Word: 'thrive' });
+
+  expect(
+    await issues(
+      'paste',
+      'A stray line\nWord: x\n---\nWord: x\nWord: y\n---\nDefinition: only\n---\nWord: x\nWord audio: x.mp3',
+    ),
+  ).toEqual([
+    [
+      'Text before the first field name: “A stray line”. Start each field with its name and a colon, like “Word:”.',
+    ],
+    ['“Word” appears more than once.'],
+    ['Word is required but empty.'],
+    ['“Word audio” holds sound filled in by the app. Remove it.'],
+  ]);
+  expect(await issues('paste', 'no headings here')).toEqual([
+    [
+      'Text before the first field name: “no headings here”. Start each field with its name and a colon, like “Word:”.',
+    ],
+  ]);
+  expect(await issues('csv', 'Word,Colour\nx,red')).toEqual([
+    [
+      'The first row must name each column with a field of this note type, once. “Colour” is not a field of this note type. Fields: Word, Definition, Sentence, Word audio, Sentence audio, Notes.',
+    ],
+  ]);
+  expect(await issues('csv', 'Word,word\nx,y')).toEqual([
+    [expect.stringContaining('“Word” appears more than once.')],
+  ]);
+  expect(await issues('csv', 'Word,Definition\nx,y,z\n"open')).toEqual([
+    ['This row has a different number of columns than the first row.'],
+    ['Unclosed quoted field.'],
+  ]);
+  expect(await issues('csv', 'Word,Definition\n')).toEqual([
+    ['No cards found in the text.'],
+  ]);
+});
+
+it('keeps bold text in values, reads headers in any case, and saves what it previewed', async () => {
+  const world = await setup();
+  const request = (format: 'paste' | 'csv', text: string) => ({
+    mappingId: world.mapping.id,
+    format,
+    text,
+  });
+
+  // Only the heading's bold markers are dropped, on every line of the value.
+  const bold = await world.cards.previewImport(
+    request('paste', '**Word:** a **bold** word\n**more** text\nDefinition: d'),
+  );
+  expect(bold.entries[0]!.fields).toMatchObject({
+    Word: 'a **bold** word\n**more** text',
+  });
+
+  // A blank first line and any letter case in the header row are accepted.
+  const csv = request('csv', '\r\nword,DEFINITION\r\nresilient,strong\r\n');
+  const preview = await world.cards.previewImport(csv);
+  expect(preview.entries.map((entry) => entry.fields)).toEqual([
+    { Word: 'resilient', Definition: 'strong', Sentence: '', Notes: '' },
+  ]);
+
+  await world.cards.add(
+    // A separator line may have spaces around its dashes.
+    request('paste', 'Word: thrive\n  ---  \nWord: bloom\nDefinition: opens'),
+    [2],
+  );
+  const saved = await world.cards.add(csv, [1]);
+  expect(saved.cards.map((card) => card.fields.Word)).toEqual([
+    'bloom',
+    'resilient',
+  ]);
+});
+
 it('saves only valid entries with their profile and mapping, and survives a restart', async () => {
   const world = await setup();
   await expect(
     world.cards.add(
-      { mappingId: world.mapping.id, text: wordSentenceJson },
+      { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
       [1, 3],
     ),
   ).rejects.toThrow('Only valid entries can be saved.');
@@ -246,7 +368,11 @@ it('refuses approval when no template front would have content', async () => {
     ),
   });
   const saved = await world.cards.add(
-    { mappingId: mapping.id, text: JSON.stringify([{ Word: 'w' }]) },
+    {
+      mappingId: mapping.id,
+      format: 'json',
+      text: JSON.stringify([{ Word: 'w' }]),
+    },
     [1],
   );
   const card = saved.cards[0]!;
@@ -277,6 +403,7 @@ it('blocks a stale mapping, then moves prepared cards to the new one with approv
   await expect(
     world.cards.previewImport({
       mappingId: world.mapping.id,
+      format: 'json',
       text: wordSentenceJson,
     }),
   ).rejects.toMatchObject({ code: 'note-type-changed' });
@@ -327,7 +454,11 @@ it('serves mapped cards over HTTP with token checks, refusal messages, and a car
     },
   });
   cleanups.push(api.stop);
-  const body = { mappingId: world.mapping.id, text: wordSentenceJson };
+  const body = {
+    mappingId: world.mapping.id,
+    format: 'json',
+    text: wordSentenceJson,
+  };
   expect(
     (await api.send('/api/mapped-cards/import/preview', body, 'POST', false))
       .status,

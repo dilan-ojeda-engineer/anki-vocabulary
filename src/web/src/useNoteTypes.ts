@@ -4,8 +4,8 @@ import type { NoteTypeList } from '../../shared/note-types';
 import { getMappings, getNoteTypes } from './api';
 
 /**
- * Loads note types and saved mappings the first time the view is shown while
- * Anki is connected, and again on reload().
+ * Loads note types and saved mappings each time the view is shown while Anki
+ * is connected, and again on reload(), so changes made in Anki show up.
  */
 export function useNoteTypes(active: boolean, ankiConnected: boolean | null) {
   const [list, setList] = useState<NoteTypeList | null>(null);
@@ -15,6 +15,12 @@ export function useNoteTypes(active: boolean, ankiConnected: boolean | null) {
   const [requested, setRequested] = useState(0);
   const [done, setDone] = useState(-1);
   const enabled = active && !!ankiConnected;
+  // Hiding the view marks the result as old, so showing it again reloads.
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (enabled !== wasEnabled) {
+    setWasEnabled(enabled);
+    if (!enabled) setDone(-1);
+  }
 
   useEffect(() => {
     if (!enabled || done === requested) return;

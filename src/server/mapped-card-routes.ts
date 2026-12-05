@@ -123,7 +123,11 @@ function collectionRoutes(
       schema: mappedImportSaveSchema,
       run: (input: z.infer<typeof mappedImportSaveSchema>) =>
         cards.add(
-          { mappingId: input.mappingId, text: input.text },
+          {
+            mappingId: input.mappingId,
+            format: input.format,
+            text: input.text,
+          },
           input.selected,
         ),
     },

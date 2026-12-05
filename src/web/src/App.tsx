@@ -214,7 +214,7 @@ export function App() {
           });
           setCardsMode('english-coach');
         }}
-        mappings={mapped.mappings}
+        ankiConnected={ankiConnected}
         onMappedSaved={(saved, count) => {
           mapped.setWorkspace(saved);
           setImportOpen(false);

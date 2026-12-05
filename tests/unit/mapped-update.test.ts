@@ -42,7 +42,7 @@ async function setup() {
     world.client,
   );
   const saved = await world.cards.add(
-    { mappingId: world.mapping.id, text: wordSentenceJson },
+    { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
     [2],
   );
   const card = saved.cards[0]!;

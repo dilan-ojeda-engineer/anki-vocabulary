@@ -19,7 +19,7 @@
 | Fingerprint      | SHA-256 of the note-type kind, field names in order, and template names and HTML in order. CSS is excluded.                    |
 | Approval         | The content hash also covers the profile version, mapping ID, and fingerprint. Enforced by the server as today.                |
 | Preview          | Server-rendered subset of Anki template syntax, served as its own sandboxed document that blocks scripts and network requests.      |
-| Content source   | JSON import keyed by the note type's field names. No manual blank-card entry and no prompt in this phase.                      |
+| Content source   | Import keyed by the note type's field names: JSON, and since AV-061 also card text with field-name headings, CSV, and TSV ([DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)). No manual blank-card entry and no prompt in this phase. |
 | Unsupported      | Cloze note types, and English Coach note types (they use their own profile).                                                   |
 
 ## Identity

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
   ImportPreview,
@@ -7,6 +7,7 @@ import type {
 } from '../../shared/card-import';
 import { previewCards, saveCards } from './api';
 import { DisabledReason, StatusMessage } from './StatusMessage';
+import { ImportSource } from './ImportSource';
 import { readImportFormat } from './preferences';
 
 const cardTextPlaceholder = `awkward
@@ -64,13 +65,6 @@ const importPlaceholders: Record<ImportRequest['format'], string> = {
   tsv: 'target<TAB>frontExample<TAB>meaning<TAB>category<TAB>irregularForms<TAB>nativePronunciation<TAB>spanishPronunciation<TAB>examples<TAB>chunks<TAB>usageNote<TAB>alternatives<TAB>spanishTranslation\nList cells contain JSON arrays.',
 };
 
-function formatForFile(name: string): ImportRequest['format'] {
-  const extension = name.toLowerCase().split('.').pop();
-  return extension === 'json' || extension === 'csv' || extension === 'tsv'
-    ? extension
-    : 'paste';
-}
-
 /** Paste or choose cards, preview each entry, and save the valid ones locally. */
 export function ImportCards({
   open,
@@ -96,7 +90,6 @@ export function ImportCards({
   }
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [previewInput, setPreviewInput] = useState<ImportRequest | null>(null);
-  const fileReadVersion = useRef(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [importError, setImportError] = useState('');
   const [working, setWorking] = useState(false);
@@ -149,27 +142,6 @@ export function ImportCards({
     }
   }
 
-  function readFile(file: File) {
-    const readVersion = ++fileReadVersion.current;
-    if (file.size > 2_000_000) {
-      setImportError('File is larger than 2 MB.');
-      return;
-    }
-    setFormat(formatForFile(file.name));
-    void file
-      .text()
-      .then((text) => {
-        if (fileReadVersion.current !== readVersion) return;
-        setSource(text);
-        setPreview(null);
-        setImportError('');
-      })
-      .catch(() => {
-        if (fileReadVersion.current === readVersion)
-          setImportError('Could not read this file.');
-      });
-  }
-
   const visiblePreview =
     previewInput?.format === format && previewInput.text === source
       ? preview
@@ -184,48 +156,20 @@ export function ImportCards({
         locally.
       </p>
       {cardType}
-      <label>
-        Input format
-        <select
-          value={format}
-          onChange={(event) => {
-            fileReadVersion.current++;
-            setFormat(event.target.value as ImportRequest['format']);
-            setPreview(null);
-          }}
-        >
-          <option value="paste">
-            Official card text (separate cards with ---)
-          </option>
-          <option value="json">JSON array</option>
-          <option value="csv">CSV</option>
-          <option value="tsv">TSV</option>
-        </select>
-      </label>
-      <label>
-        Card text or file contents
-        <textarea
-          rows={12}
-          value={source}
-          onChange={(event) => {
-            fileReadVersion.current++;
-            setSource(event.target.value);
-            setPreview(null);
-          }}
-          placeholder={importPlaceholders[format]}
-        />
-      </label>
-      <label>
-        Or choose a UTF-8 file
-        <input
-          type="file"
-          accept=".txt,.json,.csv,.tsv,text/plain,application/json,text/csv"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) readFile(file);
-          }}
-        />
-      </label>
+      <ImportSource
+        format={format}
+        onFormat={(next) => {
+          setFormat(next);
+          setPreview(null);
+        }}
+        source={source}
+        onSource={(text) => {
+          setSource(text);
+          setPreview(null);
+        }}
+        placeholders={importPlaceholders}
+        onError={setImportError}
+      />
       <button
         type="button"
         disabled={working || !source.trim()}

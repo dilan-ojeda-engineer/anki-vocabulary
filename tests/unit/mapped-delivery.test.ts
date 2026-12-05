@@ -34,7 +34,7 @@ async function setup() {
     world.client,
   );
   const saved = await world.cards.add(
-    { mappingId: world.mapping.id, text: wordSentenceJson },
+    { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
     [1, 2],
   );
   const refs = [];
@@ -177,7 +177,7 @@ it('reports a note Anki refused as failed and keeps no receipt for it', async ()
   await send(world, one);
   // A second card with the same first field: Anki's duplicate rule refuses it.
   const saved = await world.cards.add(
-    { mappingId: world.mapping.id, text: wordSentenceJson },
+    { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
     [2],
   );
   const copy = saved.cards.at(-1)!;

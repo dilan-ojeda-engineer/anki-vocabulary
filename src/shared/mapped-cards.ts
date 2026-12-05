@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { importFormatSchema } from './card-import';
 import { textFields } from './mappings';
 import type { Mapping } from './mappings';
 
@@ -49,6 +50,8 @@ export type MappedWorkspace = z.infer<typeof mappedWorkspaceSchema>;
 
 export const mappedImportRequestSchema = z.strictObject({
   mappingId: z.uuid(),
+  /** Card text with field-name headings, JSON, CSV, or TSV. */
+  format: importFormatSchema,
   text: z.string().min(1).max(2_000_000),
 });
 export const mappedImportSaveSchema = mappedImportRequestSchema.extend({

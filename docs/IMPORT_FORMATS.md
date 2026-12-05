@@ -48,3 +48,22 @@ The first row contains the same field keys as JSON, once each, in any order. Eve
 Invalid cards remain visible in preview with field-level issues. They are not added to the saved queue. This is structural validation only; the learner still reviews English quality before approval in a later task.
 
 For JSON, each card retains the exact supplied JSON document as its original source, because formatting and escape sequences cannot be reconstructed from parsed objects. The preview shows the selected card's parsed fields separately from that source.
+
+## Your own note types
+
+For a note type with a saved structure ([USER_MANUAL.md section 26](USER_MANUAL.md#26-import-and-review-mapped-cards)), every format uses the note type's field names instead of the English Coach keys above. Every value is text; there are no list fields. Leave out fields that hold another field's sound. A field left out is empty, and an empty required field marks the card **Needs attention**.
+
+- **Official card text:** each field starts on a line with its name and a colon, like `Word:`. Its text follows on the same line or the lines after, up to the next field name. Names match in any letter case, and `**` bold markers around a name are ignored (bold inside the text is kept). A line with a colon that isn't a field name is text. Text before the first field name, or the same field twice, is an error. Separate cards with a line of three or more dashes.
+- **JSON:** an array of objects (or one object) keyed by field names, each value a string.
+- **CSV and TSV:** the first row names the columns with field names (any letter case), once each, in any order; not every field needs a column. Every later row is one card. Quoting works as above, including multiline cells.
+
+```text
+Word: resilient
+Definition:
+able to recover quickly
+Sentence:
+She stayed resilient.
+---
+Word: thrive
+Definition: to grow well
+```

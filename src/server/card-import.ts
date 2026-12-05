@@ -1,6 +1,7 @@
 import { createEnglishCoachProfile } from '../profiles/english-coach';
 import { createFieldValuesSchema } from '../shared/contracts';
 import type { ImportPreview, ImportRequest } from '../shared/card-import';
+import { rowError, splitCards, splitDelimited } from './delimited-text';
 
 const profile = createEnglishCoachProfile('Import validation only');
 const fieldsSchema = createFieldValuesSchema(profile);
@@ -19,52 +20,6 @@ const headings: [string, string][] = [
   ['Spanish Translation:', 'spanishTranslation'],
 ];
 const lists = new Set(['examples', 'chunks', 'alternatives']);
-
-function splitDelimited(
-  text: string,
-  delimiter: string,
-): { cells: string[]; raw: string; error?: string }[] {
-  const rows: { cells: string[]; raw: string; error?: string }[] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  let rowStart = 0;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"') {
-      if (quoted && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (cell === '' || quoted) quoted = !quoted;
-      else cell += char;
-    } else if (!quoted && char === delimiter) {
-      row.push(cell);
-      cell = '';
-    } else if (!quoted && (char === '\n' || char === '\r')) {
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell);
-      rows.push({
-        cells: row,
-        raw: text.slice(
-          rowStart,
-          i + (char === '\r' && text[i] === '\n' ? -1 : 0),
-        ),
-      });
-      row = [];
-      cell = '';
-      rowStart = i + 1;
-    } else cell += char;
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push({
-      cells: row,
-      raw: text.slice(rowStart),
-      ...(quoted ? { error: 'Unclosed quoted field.' } : {}),
-    });
-  }
-  return rows;
-}
 
 function parsePasteCard(raw: string): Record<string, unknown> {
   const lines = raw
@@ -133,10 +88,10 @@ function candidates(
   request: ImportRequest,
 ): { originalText: string; fields: unknown; error?: string }[] {
   if (request.format === 'paste')
-    return request.text
-      .split(/^\s*-{3,}\s*$/m)
-      .filter((part) => part.trim())
-      .map((part) => ({ originalText: part, fields: part }));
+    return splitCards(request.text).map((part) => ({
+      originalText: part,
+      fields: part,
+    }));
   if (request.format === 'json') {
     const parsed: unknown = JSON.parse(request.text);
     if (!Array.isArray(parsed))
@@ -175,15 +130,8 @@ function candidates(
         } else
           fields[key] = key === 'irregularForms' && value === '' ? null : value;
       }
-      return {
-        originalText: row.raw,
-        fields,
-        ...(row.error
-          ? { error: row.error }
-          : row.cells.length !== header.length
-            ? { error: 'Column count differs from header.' }
-            : {}),
-      };
+      const error = rowError(row, header.length);
+      return { originalText: row.raw, fields, ...(error ? { error } : {}) };
     });
 }
 

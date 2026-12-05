@@ -18,6 +18,8 @@ import { withDatabase, writeDatabase } from './database';
 import { SerialQueue } from './serial-queue';
 import { readNoteTypeCards, writeNoteTypeCards } from './note-type-card-rows';
 import { ankiFieldValues, makesACard, mappedContentHash } from './mapped-anki';
+import { mappedImportItems } from './mapped-import';
+import type { MappedImportItem } from './mapped-import';
 import type { MappingService } from './mapping-service';
 import type { NoteTypeDetail } from './note-type-service';
 
@@ -85,34 +87,42 @@ export class MappedCardStore {
     return workspace;
   }
 
-  /** Checks JSON keyed by field names against a current mapping. Writes nothing. */
+  /** Checks cards in any input format against a current mapping. Writes nothing. */
   async previewImport(input: MappedImportRequest): Promise<ImportPreview> {
     const { mapping } = await this.mappings.requireCurrent(input.mappingId);
-    let parsed: unknown;
+    let items: MappedImportItem[];
     try {
-      parsed = JSON.parse(input.text);
-    } catch {
+      items = mappedImportItems(
+        input.format,
+        input.text,
+        // All fields, so a sound field's heading or column gets its own clear message.
+        mapping.fields.map((field) => field.name),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'The text could not be read.';
       return {
         entries: [
           {
             index: 1,
             originalText: input.text,
             fields: null,
-            issues: [{ path: '', message: 'The text is not valid JSON.' }],
+            issues: [{ path: '', message }],
           },
         ],
       };
     }
-    const items = Array.isArray(parsed) ? parsed : [parsed];
     return {
       entries: items.map((item, at) => {
-        const read = readMappedFields(mapping, item);
+        const read = item.error
+          ? { fields: null, issues: [item.error] }
+          : readMappedFields(mapping, item.input);
         const issues = read.fields
           ? missingRequired(mapping, read.fields)
           : read.issues;
         return {
           index: at + 1,
-          originalText: JSON.stringify(item, null, 2),
+          originalText: item.originalText,
           fields: issues.length ? null : read.fields,
           issues: issues.map((message) => ({ path: '', message })),
         };

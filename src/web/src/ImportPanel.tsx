@@ -1,16 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Workspace } from '../../shared/card-import';
 import type { MappedWorkspace } from '../../shared/mapped-cards';
-import type { Mapping } from '../../shared/mappings';
 import { ImportCards } from './ImportCards';
 import { MappedImport } from './MappedImport';
+import {
+  importChoices,
+  readFailed,
+  statusLabels,
+  unavailable,
+} from './noteTypeStatus';
+import type { ImportChoice } from './noteTypeStatus';
+import { StatusMessage } from './StatusMessage';
+import type { Notice } from './StatusMessage';
+import { useNoteTypes } from './useNoteTypes';
 
-/** The newest mapping of each note type; older versions are read only. */
-function latestPerNoteType(mappings: readonly Mapping[]): Mapping[] {
-  const latest = new Map<string, Mapping>();
-  for (const mapping of mappings)
-    latest.set(`${mapping.ankiProfile}\n${mapping.noteTypeId}`, mapping);
-  return [...latest.values()];
+const englishCoach = 'english-coach';
+
+/** Why only some note types, or none of the user's own, can be chosen. */
+function choiceNotice(
+  ankiConnected: boolean | null,
+  failed: boolean,
+  loading: boolean,
+  choices: readonly ImportChoice[],
+): Notice | null {
+  if (ankiConnected === false) return unavailable;
+  if (failed) return readFailed;
+  if (loading && !choices.length)
+    return { tone: 'info', text: 'Loading your note types…' };
+  if (choices.some((choice) => !choice.mapping))
+    return {
+      tone: 'info',
+      text: 'Greyed-out note types can’t be used yet: set up or review their structure in Note types. Cloze note types are not supported.',
+    };
+  return null;
 }
 
 /**
@@ -21,20 +43,30 @@ export function ImportPanel({
   open,
   onClose,
   onSaved,
-  mappings,
+  ankiConnected,
   onMappedSaved,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved: (workspace: Workspace, count: number) => void;
-  /** Saved mappings; each note type's newest one can receive cards. */
-  mappings: readonly Mapping[];
+  /** null while the connection is still unknown. */
+  ankiConnected: boolean | null;
   onMappedSaved: (workspace: MappedWorkspace, count: number) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [cardType, setCardType] = useState('english-coach');
-  const choices = latestPerNoteType(mappings);
-  const mapping = choices.find((item) => item.id === cardType);
+  const [selection, setSelection] = useState(englishCoach);
+  // Read from Anki each time Import opens, so the statuses are current.
+  const { list, mappings, failed, loading, reload } = useNoteTypes(
+    open,
+    ankiConnected,
+  );
+  const choices = ankiConnected && list ? importChoices(list, mappings) : [];
+  const mapping =
+    choices.find((choice) => choice.mapping?.id === selection)?.mapping ?? null;
+  // A choice that became unusable is dropped, so it isn't picked again by itself later.
+  if (selection !== englishCoach && !mapping && !loading)
+    setSelection(englishCoach);
+  const notice = choiceNotice(ankiConnected, failed, loading, choices);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -48,22 +80,36 @@ export function ImportPanel({
     } else if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const choice = choices.length ? (
-    <label>
-      Card type
-      <select
-        value={mapping ? cardType : 'english-coach'}
-        onChange={(event) => setCardType(event.target.value)}
-      >
-        <option value="english-coach">English Coach (built in)</option>
-        {choices.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.noteTypeName} (mapped)
-          </option>
-        ))}
-      </select>
-    </label>
-  ) : null;
+  const choice = (
+    <>
+      <label>
+        Note type
+        <select
+          value={mapping ? selection : englishCoach}
+          onChange={(event) => setSelection(event.target.value)}
+        >
+          <option value={englishCoach}>English Coach (built in)</option>
+          {choices.map((item) =>
+            item.mapping ? (
+              <option key={item.noteTypeId} value={item.mapping.id}>
+                {item.name}
+              </option>
+            ) : (
+              <option key={item.noteTypeId} value={item.noteTypeId} disabled>
+                {`${item.name} – ${statusLabels[item.status]}`}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+      <StatusMessage notice={notice} />
+      {failed && ankiConnected ? (
+        <button type="button" className="secondary" onClick={reload}>
+          Reload note types
+        </button>
+      ) : null}
+    </>
+  );
 
   return (
     <dialog

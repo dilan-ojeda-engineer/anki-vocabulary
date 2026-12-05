@@ -1,50 +1,40 @@
 import { useState } from 'react';
-import { currentMapping, latestMapping } from '../../shared/mappings';
 import type { Mapping } from '../../shared/mappings';
 import type { NoteTypeInfo } from '../../shared/note-types';
 import { MappingEditor } from './MappingEditor';
 import { describeField } from './mappingDraft';
+import {
+  mappingState,
+  readFailed,
+  statusLabels,
+  statusOf,
+  unavailable,
+} from './noteTypeStatus';
+import type { MappingState, NoteTypeStatus } from './noteTypeStatus';
 import { useNoteTypes } from './useNoteTypes';
 import { StatusMessage } from './StatusMessage';
 import type { Tone } from './StatusMessage';
 import { TemplatePreview } from './TemplatePreview';
 
-type Status = 'built-in' | 'unsupported' | 'mapped' | 'stale' | 'unmapped';
-
-const statusLabels: Record<Status, string> = {
-  'built-in': 'Built in',
-  unsupported: 'Not supported',
-  mapped: 'Structure saved',
-  stale: 'Changed in Anki – review',
-  unmapped: 'No structure yet',
-};
-const statusTones: Record<Status, Tone> = {
+const statusTones: Record<NoteTypeStatus, Tone> = {
   'built-in': 'info',
   unsupported: 'warning',
   mapped: 'success',
   stale: 'warning',
   unmapped: 'info',
 };
-const statusNotes: Record<Status, string> = {
+const statusNotes: Record<NoteTypeStatus, string> = {
   'built-in':
     'English Coach note type created by this app. It uses its own built-in profile, so it has no structure to set.',
   unsupported: 'Cloze note types are not supported, so they cannot be used.',
-  mapped: 'Structure saved. You can import cards for it in Cards.',
+  mapped: 'Structure saved. Choose it in Import cards to add cards for it.',
   stale:
     'This note type changed in Anki since its structure was saved. Review the structure and save it again before its cards can be approved, voiced, sent, or updated.',
   unmapped:
     'Set which fields are required and which need audio to prepare cards for it.',
 };
 
-type MappingState = { current: Mapping | null; latest: Mapping | null };
-
-function statusOf(noteType: NoteTypeInfo, mapping: MappingState): Status {
-  if (noteType.support !== 'mappable') return noteType.support;
-  if (mapping.current) return 'mapped';
-  return mapping.latest ? 'stale' : 'unmapped';
-}
-
-function StatusBadge({ status }: { status: Status }) {
+function StatusBadge({ status }: { status: NoteTypeStatus }) {
   return (
     <span className={`stage-badge ${statusTones[status]}`}>
       {statusLabels[status]}
@@ -76,7 +66,7 @@ function NoteTypeDetail({
   onEdit,
 }: {
   noteType: NoteTypeInfo;
-  status: Status;
+  status: NoteTypeStatus;
   mapping: MappingState;
   onEdit: (() => void) | null;
 }) {
@@ -133,7 +123,7 @@ function NoteTypeRows({
   selectedId,
   onSelect,
 }: {
-  rows: readonly { noteType: NoteTypeInfo; status: Status }[];
+  rows: readonly { noteType: NoteTypeInfo; status: NoteTypeStatus }[];
   selectedId: string;
   onSelect: (id: string) => void;
 }) {
@@ -160,16 +150,11 @@ function NoteTypeRows({
   );
 }
 
-const unavailable = {
-  tone: 'warning',
-  text: 'Anki is unavailable. Start Anki, then reconnect in Settings to see its note types.',
-} as const;
-const readFailed = {
-  tone: 'warning',
-  text: 'Note types could not be read from Anki. Check that Anki is running, then reload.',
-} as const;
-
-type Row = { noteType: NoteTypeInfo; mapping: MappingState; status: Status };
+type Row = {
+  noteType: NoteTypeInfo;
+  mapping: MappingState;
+  status: NoteTypeStatus;
+};
 
 /** The selected note type: details, mapping editor, and preview. */
 function NoteTypePanel({ row, onSaved }: { row: Row; onSaved: () => void }) {
@@ -241,10 +226,7 @@ export function NoteTypesView({
   if (ankiConnected === false) return <StatusMessage notice={unavailable} />;
   const profile = list?.profile ?? '';
   const rows: Row[] = (list?.noteTypes ?? []).map((noteType) => {
-    const mapping = {
-      current: currentMapping(mappings, profile, noteType),
-      latest: latestMapping(mappings, profile, noteType.id),
-    };
+    const mapping = mappingState(mappings, profile, noteType);
     return { noteType, mapping, status: statusOf(noteType, mapping) };
   });
   const selected =

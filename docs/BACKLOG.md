@@ -206,16 +206,17 @@ On November 22, 2026, after reviewing AV-050 to AV-058, the owner clarified what
 - **Duplicates:** a card whose first field matches an existing note of the same note type updates that note in place.
 - **Storage:** the app moves to a SQLite database first.
 
-These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch, stacked on `feat/AV-039-mapped-note-types` (AV-059: `feat/AV-059-sqlite-storage`). Each starts only with the owner's approval.
+These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch. AV-059 and AV-060 were stacked on `feat/AV-039-mapped-note-types` and merged to `main` on December 4, 2026; AV-061 onward branch from `main`. Each starts only with the owner's approval.
 
 | ID | Outcome | Priority / phase | State | Owner / reviewer | Dependencies |
 |---|---|---|---|---|---|
 | AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | Done; accepted by the owner and merged to `main` on December 4, 2026. Schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
 | AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Done; accepted by the owner and merged to `main` on December 4, 2026. Implemented November 23, 2026 on `feat/AV-060-structure-validation` (DEC-031), with the note-type stores moved into the database; fake Anki and fake speech only | Unassigned / Unassigned | AV-059 |
-| AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Proposed, not started | Unassigned / Unassigned | AV-060 |
-| AV-062 | Card fields shown dynamically from the note type's structure | P2 / cards | Proposed, not started | Unassigned / Unassigned | AV-060 |
+| AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | In review; implemented December 4, 2026 on `feat/AV-061-import-by-note-type`; fake Anki and fake speech only | Unassigned / Unassigned | AV-060 |
+| AV-062 | One **Cards** page for every note type: the current English Coach **Cards** page, made to show each card's fields from its note type's structure. It keeps that page's whole workflow for every card: the filters, the Audio panel (**Generate all missing**, **Include all clips**, **Clear**, **Generate replacement** with the previous clip to compare), clip progress in the list, and the card preview. The **English Coach cards** / **Mapped note type cards** split and the separate mapped page go away (owner's direction, December 5, 2026) | P2 / cards | Proposed, not started; to be planned together with AV-065 | Unassigned / Unassigned | AV-060 |
 | AV-063 | A duplicate first field updates the existing Anki note in place, replacing the `av-source` tag identity | P2 / delivery | Proposed, not started | Unassigned / Unassigned | AV-059, AV-060 |
 | AV-064 | Real-Anki acceptance of the reworked flow on the disposable profile | P2 / acceptance gate | Proposed, not started | Unassigned / Unassigned | AV-059 to AV-063 |
+| AV-065 | Remove the built-in English Coach note type and profile from the app, with its cards and their history in the app; English Coach goes into a note type the owner makes ([DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)). Nothing is deleted in Anki | P2 / note types | Proposed December 4, 2026 by the owner's decision, not started; scope and split to be agreed | Unassigned / Unassigned | AV-061 |
 
 **AV-059 schema decisions so far** (details in [DATABASE.md](DATABASE.md)):
 - **One database, no app data files.** The audio is stored in the database. Speech keys stay Windows-encrypted outside it, one per account.
@@ -268,6 +269,27 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch,
 - **Not run:** real Anki sending or updating, real speech, the Electron tests, the converted import against the owner's real data, and an independent review.
 - **Owner's real data:** the first start of `npm run dev:web` with this version converts any saved note-type structures and cards; unsent cards of those note types need approval and audio again.
 - **Follow-ups:** **Clear sent cards** still covers English Coach cards only. The **Cards** and **In Anki** pages still say "mapped" (**Mapped note type cards**, **Load mapped notes**); AV-061 and AV-062 rework those screens.
+
+**AV-061 evidence** (December 4, 2026, branch `feat/AV-061-import-by-note-type`, uncommitted when recorded). Ready for review, not Done.
+
+- **Built:**
+  - **+ Import cards** has a **Note type** list (was **Card type**): **English Coach (built in)**, then every note type read from Anki, read again each time the panel opens. Only a note type whose saved structure matches Anki today can be chosen; the others are greyed out with their status (_No structure yet_, _Changed in Anki – review_, _Not supported_) and a line saying how to fix them. Without Anki, only English Coach is offered, with the same warning as **Note types**.
+  - Before, the list offered only note types with a saved structure, including one that had changed in Anki, which then failed on preview.
+  - Every input format works for a note type with a saved structure (owner's decision, [DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)): **Official card text** with the field names as headings (`Word:`), **JSON array**, and **CSV** / **TSV** with a header row of field names, plus **Or choose a UTF-8 file**. The server reads them in `mapped-import.ts` and checks every card against the structure as before: unknown fields, sound fields, values that aren't text, empty required fields. The import request now carries the format. **Input format**, the text box, and the file chooser are one part (`ImportSource.tsx`) shared with English Coach. The panel text lists the required fields, and the placeholder shows each format with the note type's field names. Documented in [IMPORT_FORMATS.md](IMPORT_FORMATS.md#your-own-note-types).
+  - The status rules and Anki notices moved from `NoteTypesView.tsx` to `noteTypeStatus.ts`, shared with Import. **Note types** now also reads its list again each time it is shown.
+  - User manual 1.7: sections 6 and 26, and a troubleshooting row.
+- **Checks run:**
+  - `npm run check` passed: 275 unit tests (new `import-choices.test.ts`, and tests of card text, CSV, and TSV in `mapped-cards.test.ts`, including saving what was previewed), function coverage 96.7%.
+  - `npm run test:e2e:web`: 45 passed. Existing specs got the **Note type** label, and one locator was scoped to the view because the closed Import panel now holds the same Anki notice. No new browser tests (owner's instruction).
+  - Sandbox (`dev:web:sandbox`, reading the disposable Anki collection, nothing saved): 9 note types listed, only the one with a saved structure selectable; preview flagged an empty required field and an unknown field. In card text, a valid card previewed by name, an empty required field and text before the first field name were flagged.
+  - A cleanup pass and an independent AI code review (verdict: ready, optional fixes); its fix for a choice that became unusable was applied.
+  - A second cleanup pass and AI code review covered the input formats. Applied fixes:
+    - Bold markers are dropped only around a heading, never inside a value.
+    - CSV and TSV header rows match field names in any letter case, skip blank lines before them, and name the column that is wrong.
+    - Input with no cards says "No cards found in the text."
+    - A preview answer that arrives after the text changed is no longer shown or saved.
+    - Card and row splitting moved to `delimited-text.ts`, shared by both importers without depending on the English Coach module, with one message for a row with the wrong number of columns.
+- **Not run:** real Anki sending, real speech, the Electron tests, the read-failure path with **Reload note types** in a browser, a CSV or TSV import in the browser, and a human review.
 
 ## Proposed UI redesign (Option B)
 
