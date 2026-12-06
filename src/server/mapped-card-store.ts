@@ -16,7 +16,11 @@ import { textFields } from '../shared/mappings';
 import type { Mapping } from '../shared/mappings';
 import { withDatabase, writeDatabase } from './database';
 import { SerialQueue } from './serial-queue';
-import { readNoteTypeCards, writeNoteTypeCards } from './note-type-card-rows';
+import {
+  readNoteTypeCards,
+  removeNoteTypeCard,
+  writeNoteTypeCards,
+} from './note-type-card-rows';
 import { ankiFieldValues, makesACard, mappedContentHash } from './mapped-anki';
 import { mappedImportItems } from './mapped-import';
 import type { MappedImportItem } from './mapped-import';
@@ -254,6 +258,31 @@ export class MappedCardStore {
           'Card requires approval of its current revision.',
         );
       return action({ card, mapping, noteType });
+    });
+  }
+
+  /**
+   * Deletes the card from the app, for the expected revision only. Anki is
+   * not touched; a sent card's receipt stays so its note is never sent twice.
+   */
+  async remove(id: string, expectedRevision: number): Promise<MappedWorkspace> {
+    return this.queue.run(async () => {
+      const current = await this.read();
+      const card = current.cards.find((item) => item.id === id);
+      if (!card) throw new MappedCardError('Card not found.', 'not-found');
+      if (card.revision !== expectedRevision)
+        throw new MappedCardError('Stale card revision.', 'stale');
+      const removed = writeDatabase(this.directory, (db) =>
+        removeNoteTypeCard(db, id),
+      );
+      if (!removed)
+        throw new MappedCardError(
+          'This card is being sent or its note is being updated in Anki. Finish that first, then delete it.',
+        );
+      return {
+        ...current,
+        cards: current.cards.filter((item) => item.id !== id),
+      };
     });
   }
 

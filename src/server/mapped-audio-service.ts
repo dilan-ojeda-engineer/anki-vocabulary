@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import {
   AudioCache,
   AudioIntegrityError,
@@ -8,9 +7,16 @@ import {
 } from './audio-cache';
 import type { CachedAudio, SpeechProvider } from './audio-cache';
 import type { AudioAllowance } from './audio-service';
-import { insertClip, readClips } from './audio-rows';
+import { insertClip } from './audio-rows';
 import { SerialQueue } from './serial-queue';
-import { dataRootOf, withDatabase, writeDatabase } from './database';
+import { dataRootOf, writeDatabase } from './database';
+import {
+  latestRecord,
+  previousRecord,
+  readRecords,
+  recordSchema,
+} from './mapped-audio-records';
+import type { ClipRecord, StoredRecord } from './mapped-audio-records';
 import { MappedCardError } from './mapped-card-store';
 import type { ApprovedMappedCard, MappedCardStore } from './mapped-card-store';
 import { mappedAudioPlan } from '../shared/mapped-cards';
@@ -23,18 +29,11 @@ import type {
 } from '../shared/mapped-cards';
 import type { Mapping } from '../shared/mappings';
 
-const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const recordSchema = z.strictObject({
-  cardId: z.uuid(),
-  revision: z.number().int().positive(),
-  contentHash: hash,
-  placementId: z.string(),
-  requestKey: hash,
-  artifactKey: hash.nullable(),
-  state: z.enum(['complete', 'failed', 'paused']),
-  error: z.string().nullable(),
-});
-type Record = z.infer<typeof recordSchema>;
+/** Which clips a prepare or generate request covers; by default every missing one. */
+type AudioRequest = Expected & {
+  mode?: 'missing' | 'explicit' | 'replacement';
+  placementIds?: readonly string[];
+};
 
 type Expected = { expectedRevision: number; expectedContentHash: string };
 const toExpected = (input: Expected) => ({
@@ -92,21 +91,28 @@ export class MappedAudioService {
     );
   }
 
-  async prepare(id: string, input: Expected): Promise<MappedAudioPreflight> {
+  async prepare(
+    id: string,
+    input: AudioRequest,
+  ): Promise<MappedAudioPreflight> {
     return this.cards.withApprovedCard(
       id,
       toExpected(input),
       async ({ card, mapping }) => {
         const provider = this.requireProvider();
-        const pending = await this.pendingItems(card, mapping);
-        const uncached = await this.uncachedCharacters(pending, provider);
+        const pending = await this.chosen(card, mapping, input);
+        const uncached = await this.uncachedCharacters(
+          pending,
+          provider,
+          input.mode === 'replacement',
+        );
         const allowance = await this.readAllowance();
         checkAllowance(allowance, uncached);
         for (const [key, value] of this.preflights)
           if (value.expires < Date.now()) this.preflights.delete(key);
         const preflightId = randomUUID();
         this.preflights.set(preflightId, {
-          signature: `${card.id}:${card.revision}:${card.contentHash}`,
+          signature: signatureOf(card, input),
           expires: Date.now() + 300_000,
         });
         return {
@@ -124,10 +130,13 @@ export class MappedAudioService {
     );
   }
 
-  /** Generates the selected clips that are missing or failed, after a confirmed preflight. */
+  /**
+   * Generates the clips the confirmed preflight covered. A replacement is a
+   * new rendition; the earlier clip stays to compare.
+   */
   async generate(
     id: string,
-    input: Expected & { preflightId: string },
+    input: AudioRequest & { preflightId: string },
   ): Promise<MappedAudioReview> {
     return this.cards.withApprovedCard(
       id,
@@ -138,20 +147,21 @@ export class MappedAudioService {
         if (
           !preflight ||
           preflight.expires < Date.now() ||
-          preflight.signature !==
-            `${card.id}:${card.revision}:${card.contentHash}`
+          preflight.signature !== signatureOf(card, input)
         )
           throw new Error('Audio preview expired. Prepare the batch again.');
         this.preflights.delete(input.preflightId);
-        const pending = await this.pendingItems(card, mapping);
+        const fresh = input.mode === 'replacement';
+        const pending = await this.chosen(card, mapping, input);
         checkAllowance(
           await this.readAllowance(),
-          await this.uncachedCharacters(pending, provider),
+          await this.uncachedCharacters(pending, provider, fresh),
         );
+        let keptClips = 0;
         await this.queue.run(async () => {
           let paused = false;
           for (const item of pending) {
-            const record: Record = {
+            const record: ClipRecord = {
               cardId: card.id,
               revision: card.revision,
               contentHash: card.contentHash,
@@ -164,7 +174,9 @@ export class MappedAudioService {
             if (!paused)
               try {
                 record.artifactKey = (
-                  await this.cache.generate(item.text, provider)
+                  await (fresh
+                    ? this.cache.generateReplacement(item.text, provider)
+                    : this.cache.generate(item.text, provider))
                 ).key;
                 record.state = 'complete';
                 record.error = null;
@@ -177,16 +189,25 @@ export class MappedAudioService {
                 paused =
                   record.error === 'quota' || record.error === 'configuration';
               }
+            // A failed replacement keeps the current clip instead of replacing it.
+            if (fresh && record.state !== 'complete') {
+              keptClips += 1;
+              continue;
+            }
             writeDatabase(this.dataDirectory, (db) =>
               insertClip(db, {
                 ...recordSchema.parse(record),
                 text: null,
                 configuration: null,
-                purpose: 'standard',
+                purpose: fresh ? 'replacement' : 'standard',
               }),
             );
           }
         });
+        if (keptClips)
+          throw new MappedCardError(
+            'The replacement could not be generated, so the current clip is kept. Check the speech key and free allowance, then try again.',
+          );
         return this.reviewCard(card, mapping);
       },
     );
@@ -241,9 +262,8 @@ export class MappedAudioService {
 
   /** A clip's bytes, only for clips this service recorded. */
   async media(key: string) {
-    const manifest = { records: this.records() };
-    if (!manifest.records.some((record) => record.artifactKey === key))
-      return null;
+    const records = readRecords(this.dataDirectory);
+    if (!records.some((record) => record.artifactKey === key)) return null;
     return this.cache.read(key);
   }
 
@@ -253,17 +273,37 @@ export class MappedAudioService {
     return provider;
   }
 
-  private async pendingItems(card: MappedCard, mapping: Mapping) {
+  /** The clips a request covers; a replacement covers exactly one finished clip. */
+  private async chosen(
+    card: MappedCard,
+    mapping: Mapping,
+    input: AudioRequest,
+  ): Promise<MappedAudioItem[]> {
     const review = await this.reviewCard(card, mapping);
-    return review.items.filter(
-      (item) => item.selected && item.state !== 'complete',
-    );
+    const placementIds = input.placementIds ?? [];
+    if ((input.mode ?? 'missing') === 'missing')
+      return review.items.filter(
+        (item) => item.selected && item.state !== 'complete',
+      );
+    const ids = new Set(placementIds);
+    const items = review.items.filter((item) => ids.has(item.placementId));
+    if (!items.length || items.length !== placementIds.length)
+      throw new MappedCardError('Invalid audio placement.');
+    if (
+      input.mode === 'replacement' &&
+      (items.length !== 1 || items[0]!.state !== 'complete')
+    )
+      throw new MappedCardError('Only one finished clip can be replaced.');
+    return items;
   }
 
+  /** Characters the provider will be asked for; a replacement always counts. */
   private async uncachedCharacters(
     items: readonly { text: string; characterCount: number }[],
     provider: SpeechProvider,
+    fresh = false,
   ) {
+    if (fresh) return items.reduce((sum, item) => sum + item.characterCount, 0);
     const seen = new Set<string>();
     let total = 0;
     for (const item of items) {
@@ -288,7 +328,7 @@ export class MappedAudioService {
     card: MappedCard,
     mapping: Mapping,
   ): Promise<MappedAudioReview> {
-    const manifest = { records: this.records() };
+    const records = readRecords(this.dataDirectory);
     const provider = this.providerSource();
     const selected = card.audioSelection?.placementIds;
     const items = [];
@@ -296,28 +336,22 @@ export class MappedAudioService {
       const requestKey = provider
         ? audioCacheKey(item.text, provider.configuration)
         : null;
-      const latest = [...manifest.records]
-        .reverse()
-        .find(
-          (record) =>
-            record.cardId === card.id &&
-            record.placementId === item.placementId &&
-            record.revision === card.revision &&
-            record.contentHash === card.contentHash &&
-            (!requestKey || record.requestKey === requestKey),
-        );
-      let state: MappedAudioItem['state'] = latest?.state ?? 'missing';
-      let artifactKey = latest?.artifactKey ?? null;
-      if (artifactKey && !(await this.readCached(artifactKey))) {
-        state = 'failed';
-        artifactKey = null;
-      }
+      const latest = latestRecord(records, card, item.placementId, requestKey);
+      const { state, artifactKey } = await this.playable(latest);
+      const previous = previousRecord(
+        records,
+        card.id,
+        item.placementId,
+        artifactKey,
+      );
       items.push({
         ...item,
         state,
         artifactKey,
         error: latest?.error ?? null,
         selected: selected ? selected.includes(item.placementId) : true,
+        previousKey: previous?.artifactKey ?? null,
+        previousText: previous?.text ?? null,
       });
     }
     return {
@@ -330,23 +364,27 @@ export class MappedAudioService {
     };
   }
 
-  /** Every clip record of note-type cards, oldest first; a malformed row fails closed. */
-  private records(): Record[] {
-    return withDatabase(this.dataDirectory, (db) =>
-      readClips(db, 'note-type'),
-    ).map((clip) =>
-      recordSchema.parse({
-        cardId: clip.cardId,
-        revision: clip.revision,
-        contentHash: clip.contentHash,
-        placementId: clip.placementId,
-        requestKey: clip.requestKey,
-        artifactKey: clip.artifactKey,
-        state: clip.state,
-        error: clip.error,
-      }),
-    );
+  /** The record's state and clip, or failed when its file no longer reads. */
+  private async playable(latest: StoredRecord | undefined): Promise<{
+    state: MappedAudioItem['state'];
+    artifactKey: string | null;
+  }> {
+    if (!latest) return { state: 'missing', artifactKey: null };
+    if (latest.artifactKey && !(await this.readCached(latest.artifactKey)))
+      return { state: 'failed', artifactKey: null };
+    return { state: latest.state, artifactKey: latest.artifactKey };
   }
+}
+
+/** Binds a preflight to the card revision and the exact clips it covers. */
+function signatureOf(card: MappedCard, input: AudioRequest): string {
+  return JSON.stringify([
+    card.id,
+    card.revision,
+    card.contentHash,
+    input.mode ?? 'missing',
+    [...(input.placementIds ?? [])].sort(),
+  ]);
 }
 
 /** Only a confirmed free allowance that covers the request; never a paid fallback. */

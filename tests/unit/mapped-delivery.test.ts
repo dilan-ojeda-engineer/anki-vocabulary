@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { sql } from '../helpers/database';
 import { fieldsDigest } from '../../src/server/mapped-payload';
 import { afterEach, expect, it } from 'vitest';
 import { MappedAudioService } from '../../src/server/mapped-audio-service';
@@ -302,4 +303,39 @@ it('needs approval and complete selected audio, and serves delivery over HTTP wi
     await api.get('/api/mapped-cards/delivery/status')
   ).json()) as { items: unknown[] };
   expect(status.items).toHaveLength(1);
+});
+
+it('deletes a card from the app only, keeps a sent card’s receipt, and frees its unused audio', async () => {
+  const world = await setup();
+  const [sent, unsent] = world.refs;
+  await send(world, [sent!]);
+  const note = world.state.notes[0]!;
+  const count = (table: string) =>
+    Number(sql(world.directory, `SELECT COUNT(*) AS n FROM ${table}`)[0]!.n);
+  expect(count('audio_files')).toBe(2);
+
+  // A stale revision is refused and changes nothing.
+  await expect(world.cards.remove(sent!.id, 2)).rejects.toThrow(
+    'Stale card revision.',
+  );
+
+  const after = await world.cards.remove(sent!.id, 1);
+  expect(after.cards.map((card) => card.id)).toEqual([unsent!.id]);
+  expect((await world.cards.read()).cards).toHaveLength(1);
+  // Its clips and files are gone; the receipt stays, so it is never sent twice.
+  expect(count('audio_clips')).toBe(0);
+  expect(count('audio_files')).toBe(0);
+  expect(await world.delivery.receipts()).toMatchObject([
+    { cardId: sent!.id, noteId: note.id, label: 'resilient' },
+  ]);
+  // Anki is untouched.
+  expect(world.state.notes).toEqual([note]);
+  expect(world.state.calls).not.toContain('deleteNotes');
+
+  // An unsent card leaves no row behind.
+  await world.cards.remove(unsent!.id, 1);
+  expect(count('cards')).toBe(1);
+  await expect(world.cards.remove(unsent!.id, 1)).rejects.toThrow(
+    'Card not found.',
+  );
 });

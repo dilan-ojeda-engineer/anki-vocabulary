@@ -33,9 +33,8 @@ export function BatchBar({
             {preview.characters} new characters
           </p>
           <p>
-            {preview.provider} · {preview.voice}. Provider report:{' '}
-            {preview.allowance.used} used / {preview.allowance.limit} limit (
-            {preview.allowance.tier}).
+            Voice: {preview.voice}. Provider report: {preview.allowance.used}{' '}
+            used / {preview.allowance.limit} limit ({preview.allowance.tier}).
           </p>
           {preview.deferred ? (
             <p>

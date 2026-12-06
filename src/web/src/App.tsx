@@ -9,9 +9,6 @@ import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
 import { NoteTypesView } from './NoteTypesView';
-import { CardsModeSwitch } from './CardsModeSwitch';
-import type { CardsMode } from './CardsModeSwitch';
-import { MappedCardWorkspace } from './MappedCardWorkspace';
 import { useMappedCards } from './useMappedCards';
 import { MappedNotesPanel } from './MappedNotesPanel';
 import { viewLabels } from './views';
@@ -87,7 +84,6 @@ export function App() {
   const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
   const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
   const [cardDirty, setCardDirty] = useState(false);
-  const [workspaceError, setWorkspaceError] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importNotice, setImportNotice] = useState<Notice | null>(null);
   // A new object on every navigation, so focus moves even within one view.
@@ -97,7 +93,6 @@ export function App() {
   }>({ view: 'cards', focusId: null });
   const view = navigation.view;
   const mapped = useMappedCards();
-  const [cardsMode, setCardsMode] = useState<CardsMode>('english-coach');
 
   const refresh = useCallback(async () => {
     if (updateNavigationBlocked) return;
@@ -135,13 +130,10 @@ export function App() {
     let cancelled = false;
     void getWorkspace()
       .then((data) => {
-        if (!cancelled) {
-          setWorkspace(data);
-          setWorkspaceError(false);
-        }
+        if (!cancelled) setWorkspace(data);
       })
       .catch(() => {
-        if (!cancelled) setWorkspaceError(true);
+        /* In Anki shows Loading workspace… until a retry succeeds. */
       });
     return () => {
       cancelled = true;
@@ -153,12 +145,12 @@ export function App() {
       document.getElementById(navigation.focusId)?.focus();
   }, [navigation]);
 
+  // The English Coach workspace is read only by In Anki and Settings until AV-065/AV-066.
   async function retryWorkspace() {
-    setWorkspaceError(false);
     try {
       setWorkspace(await getWorkspace());
     } catch {
-      setWorkspaceError(true);
+      /* Kept as it was; In Anki keeps its last copy. */
     }
   }
 
@@ -205,24 +197,15 @@ export function App() {
       <ImportPanel
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onSaved={(saved, count) => {
-          setWorkspace(saved);
-          setImportOpen(false);
-          setImportNotice({
-            tone: 'success',
-            text: `Saved ${count} card(s). They are in the list as To review; approve each one to unlock audio.`,
-          });
-          setCardsMode('english-coach');
-        }}
         ankiConnected={ankiConnected}
-        onMappedSaved={(saved, count) => {
-          mapped.setWorkspace(saved);
+        onMappedSaved={(_saved, count) => {
+          // Reloads cards and structures: a structure saved in another tab would otherwise be missing.
+          void mapped.reload();
           setImportOpen(false);
           setImportNotice({
             tone: 'success',
-            text: `Saved ${count} mapped card(s). They are in the list as To review; approve each one.`,
+            text: `Saved ${count} card(s). They are in the list as To review; approve each one.`,
           });
-          setCardsMode('mapped');
         }}
       />
       <div className="app-body">
@@ -240,15 +223,9 @@ export function App() {
             <div className="view-notices">
               <StatusMessage notice={importNotice} />
               <WorkspaceStatus
-                loaded={!!workspace}
-                failed={workspaceError}
-                onRetry={() => void retryWorkspace()}
-              />
-              <CardsModeSwitch
-                available={mapped.available}
-                mode={cardsMode}
-                onMode={setCardsMode}
-                blocked={cardDirty}
+                loaded={!!mapped.workspace}
+                failed={mapped.failed}
+                onRetry={() => void mapped.reload()}
               />
               {noteOpenForUpdate ? (
                 <p className="status">
@@ -257,37 +234,23 @@ export function App() {
                 </p>
               ) : null}
             </div>
-            {workspace ? (
-              <div
-                className="workspace-frame mode-frame"
-                hidden={cardsMode === 'mapped'}
-              >
-                {/* Stays mounted while a note is open, so a running batch or send continues. */}
-                <div className="workspace-frame" hidden={noteOpenForUpdate}>
-                  <CardWorkspace
-                    workspace={workspace}
-                    onChange={setWorkspace}
-                    audioRefreshVersion={audioRefreshVersion}
-                    onAudioChanged={bumpAudio}
-                    onDirtyChange={setCardDirty}
-                    dirty={cardDirty}
-                    active={view === 'cards' && !noteOpenForUpdate}
-                    deckId={deckId}
-                    ankiConnected={ankiConnected}
-                  />
-                </div>
+            {mapped.workspace ? (
+              /* Stays mounted while a note is open, so a running batch or send continues. */
+              <div className="workspace-frame" hidden={noteOpenForUpdate}>
+                <CardWorkspace
+                  workspace={mapped.workspace}
+                  mappings={mapped.mappings}
+                  onChange={mapped.setWorkspace}
+                  audioRefreshVersion={audioRefreshVersion}
+                  onAudioChanged={bumpAudio}
+                  onDirtyChange={setCardDirty}
+                  dirty={cardDirty}
+                  active={view === 'cards' && !noteOpenForUpdate}
+                  deckId={deckId}
+                  ankiConnected={ankiConnected}
+                />
               </div>
             ) : null}
-            <MappedCardWorkspace
-              shown={cardsMode === 'mapped'}
-              workspace={mapped.workspace}
-              mappings={mapped.mappings}
-              onChange={mapped.setWorkspace}
-              onDirtyChange={setCardDirty}
-              dirty={cardDirty}
-              deckId={deckId}
-              ankiConnected={ankiConnected}
-            />
           </div>
 
           <div className="view" hidden={view !== 'noteTypes'}>
@@ -331,7 +294,10 @@ export function App() {
               blocked={updateNavigationBlocked}
               onReconnect={() => void refresh()}
               onSpeechChanged={bumpAudio}
-              onCardsCleared={() => void retryWorkspace()}
+              onCardsCleared={() => {
+                void retryWorkspace();
+                void mapped.reload();
+              }}
               workspace={workspace}
             />
           </div>

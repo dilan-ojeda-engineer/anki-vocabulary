@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
-import type { DeliveryItem } from '../../shared/delivery';
-import { getAudioReview, getDeliveryStatus } from './api';
+import type { MappedWorkspace } from '../../shared/mapped-cards';
+import type { MappedDeliveryItem } from '../../shared/mapped-delivery';
+import { getMappedDeliveryStatus, reviewMappedAudio } from './api';
 import {
   audioSignature,
   emptySummary,
@@ -28,13 +28,13 @@ function needsReview(
  * finished cards are not asked again.
  */
 export function useCardProgress(
-  workspace: Workspace,
+  workspace: MappedWorkspace,
   audioVersion: number,
   deliveryVersion: number,
   /** Receipts are read again whenever the view shows, e.g. after an In Anki update. */
   visible: boolean,
 ) {
-  const [receipts, setReceipts] = useState<DeliveryItem[]>([]);
+  const [receipts, setReceipts] = useState<MappedDeliveryItem[]>([]);
   const [entries, setEntries] = useState<ReadonlyMap<string, Entry>>(new Map());
   const entriesRef = useRef(entries);
   const lastAudioVersion = useRef(audioVersion);
@@ -43,7 +43,7 @@ export function useCardProgress(
   useEffect(() => {
     if (!visible) return;
     let active = true;
-    void getDeliveryStatus()
+    void getMappedDeliveryStatus()
       .then((status) => {
         if (active) setReceipts(status.items);
       })
@@ -78,11 +78,11 @@ export function useCardProgress(
         targets.map(async (card): Promise<[string, Entry]> => {
           const signature = audioSignature(card);
           try {
-            const review = await getAudioReview(card.id, {
+            const review = await reviewMappedAudio(card.id, {
               expectedRevision: card.revision,
               expectedContentHash: card.contentHash,
             });
-            return [card.id, { ...summarizeAudio(card, review), signature }];
+            return [card.id, { ...summarizeAudio(review), signature }];
           } catch {
             return [card.id, { ...emptySummary, unavailable: true, signature }];
           }

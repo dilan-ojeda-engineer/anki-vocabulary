@@ -16,7 +16,6 @@ import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Tone } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 import { AudioSelection } from './AudioSelection';
-import { FocusReview } from './FocusReview';
 import { cardShortcut, isTyping } from './cardShortcuts';
 import { isApproved, stageLabels } from './cardStatus';
 import type { CardStage } from './cardStatus';
@@ -59,9 +58,8 @@ export function CardReview({
   updateMode?: boolean;
 }) {
   const [focusOnOpen, setFocusOnOpen] = useState(false);
-  const [focusReview, setFocusReview] = useState(false);
-  // Each request opens the card's editor once, with the cursor in its first field.
-  const [editRequest, setEditRequest] = useState(0);
+  // Focus review moved to the Cards page; In Anki never asks to open the editor.
+  const editRequest = 0;
   const card =
     workspace.cards.find((item) => item.id === cardId) ?? workspace.cards[0];
   if (!card)
@@ -81,33 +79,18 @@ export function CardReview({
   };
   return (
     <>
-      {!updateMode ? (
-        <FocusReview
-          open={focusReview}
-          card={card}
-          position={position}
-          count={ids.length}
-          onStep={step}
-          onChange={onChange}
-          onEdit={() => {
-            setFocusReview(false);
-            setEditRequest((value) => value + 1);
-          }}
-          onClose={() => setFocusReview(false)}
-        />
-      ) : null}
       <CardEditor
         key={`${card.id}:${card.revision}`}
         card={card}
         position={position}
         count={ids.length}
         onStep={step}
-        onOpenFocus={updateMode ? undefined : () => setFocusReview(true)}
+        onOpenFocus={undefined}
         editRequest={editRequest}
-        focusOnOpen={focusOnOpen && !focusReview}
+        focusOnOpen={focusOnOpen}
         onFocused={() => setFocusOnOpen(false)}
         stage={stage}
-        shortcutsActive={shortcutsActive && !updateMode && !focusReview}
+        shortcutsActive={shortcutsActive && !updateMode}
         onChange={onChange}
         audioRefreshVersion={audioRefreshVersion}
         onAudioChanged={onAudioChanged}

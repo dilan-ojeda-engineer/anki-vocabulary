@@ -1,68 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
-import { approveCard, getAudioReview, WorkspaceConflictError } from './api';
-import { isApproved } from './cardStatus';
+import type { MappedWorkspace } from '../../shared/mapped-cards';
+import { mappedCardLabel, missingRequired } from '../../shared/mapped-cards';
+import type { Mapping } from '../../shared/mappings';
+import type { NoteTypePreview } from '../../shared/note-types';
+import {
+  approveMappedCard,
+  MappedRequestError,
+  previewMappedCard,
+  WorkspaceConflictError,
+} from './api';
+import { FieldValues } from './CardDetailParts';
+import { approveBlocker, isApproved } from './cardStatus';
 import type { Card } from './cardStatus';
-import { focusCard } from './focusCard';
-import type { FocusLine } from './focusCard';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
+import { PreviewFrames } from './TemplatePreview';
 
-/** Generated clips for an approved card, by placement, read each time focus review opens. */
-function useClips(card: Card, open: boolean) {
+/**
+ * The card rendered with its note type's first template, read each time focus
+ * review opens. Without Anki it is null and the field values show instead.
+ */
+function useTemplatePreview(card: Card, open: boolean) {
   const [loaded, setLoaded] = useState<{
     key: string;
-    clips: ReadonlyMap<string, string>;
+    preview: NoteTypePreview | null;
   } | null>(null);
-  const approved = isApproved(card);
-  const key = `${card.id}:${card.revision}:${card.contentHash}`;
+  const key = `${card.id}:${card.revision}`;
   useEffect(() => {
-    if (!approved || !open) return;
+    if (!open) return;
     let current = true;
-    void getAudioReview(card.id, {
-      expectedRevision: card.revision,
-      expectedContentHash: card.contentHash,
-    })
-      .then((review) => {
-        if (!current) return;
-        setLoaded({
-          key,
-          clips: new Map(
-            review.items
-              .filter(
-                (item) => item.audioState === 'complete' && item.artifactKey,
-              )
-              .map((item) => [item.placementId, item.artifactKey!]),
-          ),
-        });
+    void previewMappedCard(card.id, 0)
+      .then((preview) => {
+        if (current) setLoaded({ key, preview });
       })
       .catch(() => {
-        /* Sentences stay readable without players. */
+        if (current) setLoaded({ key, preview: null });
       });
     return () => {
       current = false;
     };
-  }, [approved, open, key, card.id, card.revision, card.contentHash]);
-  // Another card's clips never show while this card's are loading.
-  return approved && loaded?.key === key
-    ? loaded.clips
-    : new Map<string, string>();
-}
-
-function Line({ line, clip }: { line: FocusLine; clip: string | undefined }) {
-  return (
-    <p className="focus-line">
-      <span>{line.text}</span>
-      {clip ? (
-        <audio
-          controls
-          preload="none"
-          src={`/api/audio/${clip}`}
-          aria-label={`Play: ${line.text}`}
-        />
-      ) : null}
-    </p>
-  );
+  }, [open, key, card.id]);
+  // Another card's preview never shows while this card's is loading.
+  return loaded?.key === key ? loaded : null;
 }
 
 /**
@@ -73,6 +52,8 @@ function Line({ line, clip }: { line: FocusLine; clip: string | undefined }) {
 export function FocusReview({
   open,
   card,
+  mapping,
+  olderStructure,
   position,
   count,
   onStep,
@@ -82,11 +63,14 @@ export function FocusReview({
 }: {
   open: boolean;
   card: Card;
+  mapping: Mapping;
+  /** The card's note type has a newer saved structure; approval waits for a move. */
+  olderStructure: boolean;
   /** -1 when a filter hides the card. */
   position: number;
   count: number;
   onStep: (offset: -1 | 1) => void;
-  onChange: (next: Workspace) => void;
+  onChange: (next: MappedWorkspace) => void;
   onEdit: () => void;
   onClose: () => void;
 }) {
@@ -94,14 +78,15 @@ export function FocusReview({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const clips = useClips(card, open);
-  const layout = focusCard(card.fields);
+  const loaded = useTemplatePreview(card, open);
   const approved = isApproved(card);
-  const approveReason = !layout
-    ? 'Fix the card fields first.'
-    : !card.included
-      ? 'Include this card to approve it.'
-      : null;
+  const missing = missingRequired(mapping, card.fields);
+  const approveReason = approveBlocker(
+    false,
+    card.included,
+    missing,
+    olderStructure,
+  );
 
   useEffect(() => {
     const dialog = ref.current;
@@ -116,7 +101,7 @@ export function FocusReview({
     setNotice(null);
     try {
       onChange(
-        await approveCard(card.id, {
+        await approveMappedCard(card.id, {
           expectedRevision: card.revision,
           expectedContentHash: card.contentHash,
         }),
@@ -129,7 +114,13 @@ export function FocusReview({
               tone: 'warning',
               text: 'This card changed elsewhere. Close focus review and refresh it.',
             }
-          : { tone: 'error', text: 'Approval failed. Try again.' },
+          : {
+              tone: 'error',
+              text:
+                error instanceof MappedRequestError
+                  ? error.message
+                  : 'Approval failed. Try again.',
+            },
       );
     } finally {
       setBusy(false);
@@ -174,7 +165,7 @@ export function FocusReview({
     >
       <div className="focus-toolbar">
         <h2 id="focus-heading" ref={headingRef} tabIndex={-1}>
-          Focus review · {String(card.fields.target)}
+          Focus review · {mappedCardLabel(mapping, card.fields)}
         </h2>
         <span>
           {position < 0
@@ -190,40 +181,18 @@ export function FocusReview({
           Close
         </button>
       </div>
-      {layout ? (
-        <div className="focus-card">
-          <article aria-label="Front" className="focus-side">
-            {layout.front.map((line, index) => (
-              <Line
-                key={index}
-                line={line}
-                clip={
-                  line.placementId ? clips.get(line.placementId) : undefined
-                }
-              />
-            ))}
-          </article>
-          <article aria-label="Back" className="focus-side">
-            {layout.back.map((section) => (
-              <div key={section.heading}>
-                <h3>{section.heading}:</h3>
-                {section.lines.map((line, index) => (
-                  <Line
-                    key={index}
-                    line={line}
-                    clip={
-                      line.placementId ? clips.get(line.placementId) : undefined
-                    }
-                  />
-                ))}
-              </div>
-            ))}
-          </article>
-        </div>
+      {loaded?.preview ? (
+        <PreviewFrames preview={loaded.preview} />
+      ) : loaded ? (
+        <>
+          <p className="status warning">
+            The card template could not be shown. Check that Anki is running;
+            the field values are below.
+          </p>
+          <FieldValues mapping={mapping} fields={card.fields} />
+        </>
       ) : (
-        <p className="status warning">
-          This card has invalid fields. Edit it to fix them.
-        </p>
+        <p>Loading the card preview…</p>
       )}
       <StatusMessage notice={notice} />
       {!approved ? (

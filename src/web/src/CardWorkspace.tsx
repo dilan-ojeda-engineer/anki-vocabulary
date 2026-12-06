@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
+import { mappedCardLabel } from '../../shared/mapped-cards';
+import type { MappedWorkspace } from '../../shared/mapped-cards';
+import { latestMapping } from '../../shared/mappings';
+import type { Mapping } from '../../shared/mappings';
 import { BatchBar } from './BatchBar';
 import { CardList } from './CardList';
 import type { Filter } from './CardList';
-import { CardReview } from './CardReview';
+import { CardDetail } from './CardDetail';
 import { batchTotals, cardStage, matchesSearch } from './cardStatus';
-import type { BatchTotals, CardStage } from './cardStatus';
+import type { BatchTotals, Card, CardStage } from './cardStatus';
 import { SendPanel } from './SendPanel';
 import { useBatchAudio } from './useBatchAudio';
 import { useCardProgress } from './useCardProgress';
@@ -32,9 +35,23 @@ function sendReason(
   return ready ? null : 'No cards are ready to send.';
 }
 
+/** The note type's newest structure, when it is newer than this one. */
+function newerMapping(
+  mappings: readonly Mapping[],
+  mapping: Mapping,
+): Mapping | null {
+  const newest = latestMapping(
+    mappings,
+    mapping.ankiProfile,
+    mapping.noteTypeId,
+  );
+  return newest && newest.id !== mapping.id ? newest : null;
+}
+
 /** The card list beside the selected card's detail, with the batch bar and sending. */
 export function CardWorkspace({
   workspace,
+  mappings,
   onChange,
   audioRefreshVersion,
   onAudioChanged,
@@ -44,8 +61,10 @@ export function CardWorkspace({
   deckId,
   ankiConnected,
 }: {
-  workspace: Workspace;
-  onChange: (next: Workspace) => void;
+  workspace: MappedWorkspace;
+  /** Saved structures; a card shows only once its structure is known. */
+  mappings: readonly Mapping[];
+  onChange: (next: MappedWorkspace) => void;
   audioRefreshVersion: number;
   onAudioChanged: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -55,6 +74,8 @@ export function CardWorkspace({
   deckId: string;
   ankiConnected: boolean | null;
 }) {
+  const mappingOf = (card: Card) =>
+    mappings.find((mapping) => mapping.id === card.mappingId);
   const [deliveryVersion, setDeliveryVersion] = useState(0);
   const { receipts, audio } = useCardProgress(
     workspace,
@@ -87,7 +108,7 @@ export function CardWorkspace({
   for (const stage of stages.values()) counts[stage]++;
   const visible = workspace.cards.filter(
     (card) =>
-      matchesSearch(card, query) &&
+      matchesSearch(card.fields, mappingOf(card)?.noteTypeName ?? '', query) &&
       (filter === 'all' || stages.get(card.id) === filter),
   );
   // The open card stays open when a filter or search hides it, so edits never jump away.
@@ -99,16 +120,20 @@ export function CardWorkspace({
   if (selected && selected.id !== selectedId) setSelectedId(selected.id);
 
   const totals = batchTotals(workspace.cards, stages, audio);
-  const ready = workspace.cards.filter(
-    (card) => stages.get(card.id) === 'ready',
-  );
+  // One send covers at most 50 cards; the rest wait for the next one.
+  const ready = workspace.cards
+    .filter((card) => stages.get(card.id) === 'ready')
+    .slice(0, 50);
+  const mapping = selected ? mappingOf(selected) : undefined;
+  const order = visible.map((card) => card.id);
+  const position = selected ? order.indexOf(selected.id) : -1;
   const batch = useBatchAudio({
     candidates: workspace.cards.filter(
       (card) => stages.get(card.id) === 'audio',
     ),
     cards: workspace.cards,
     audio,
-    onChange,
+    mappingOf,
     onAudioChanged,
   });
   const delivery = useDelivery({
@@ -132,20 +157,43 @@ export function CardWorkspace({
         selectedId={selected?.id ?? null}
         onSelect={setSelectedId}
         blocked={dirty}
+        describe={(card) => {
+          const own = mappingOf(card);
+          return own
+            ? {
+                label: mappedCardLabel(own, card.fields),
+                noteType: own.noteTypeName,
+              }
+            : { label: '(structure missing)', noteType: '' };
+        }}
       />
       <div className="workspace-detail">
-        <CardReview
-          workspace={workspace}
-          cardId={selected?.id}
-          order={visible.map((card) => card.id)}
-          onSelect={setSelectedId}
-          stage={selected ? stages.get(selected.id) : undefined}
-          shortcutsActive={active}
-          onChange={onChange}
-          audioRefreshVersion={audioRefreshVersion}
-          onAudioChanged={onAudioChanged}
-          onDirtyChange={onDirtyChange}
-        />
+        {selected && mapping ? (
+          <CardDetail
+            card={selected}
+            mapping={mapping}
+            newest={newerMapping(mappings, mapping)}
+            position={position}
+            count={order.length}
+            onStep={(offset) => {
+              const next = order[position + offset];
+              if (next) setSelectedId(next);
+            }}
+            stage={stages.get(selected.id)}
+            shortcutsActive={active}
+            onChange={onChange}
+            audioRefreshVersion={audioRefreshVersion}
+            onAudioChanged={onAudioChanged}
+            onDirtyChange={onDirtyChange}
+          />
+        ) : (
+          <section aria-label="Card detail">
+            <h2 id="review-heading">No cards yet</h2>
+            <p>
+              Choose + Import cards, pick a note type, and paste cards to begin.
+            </p>
+          </section>
+        )}
         <SendPanel delivery={delivery} />
         <BatchBar
           totals={totals}

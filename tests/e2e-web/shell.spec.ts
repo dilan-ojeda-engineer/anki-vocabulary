@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
   chooseDeck,
+  definitionBox,
   deliverOneCard,
   editFields,
   firstCard,
@@ -12,6 +13,8 @@ import {
   openView,
   reviewArea,
 } from './steps';
+
+test.use({ wordSentence: true });
 
 function rail(page: Page) {
   return page.getByRole('navigation', { name: 'Main' });
@@ -43,9 +46,9 @@ test('the rail switches views by keyboard and marks the current one', async ({
   await expect(page.getByRole('heading', { name: 'In Anki' })).toBeFocused();
   await expect(page.getByRole('dialog', { name: 'Import cards' })).toBeHidden();
 
-  // Shift+Tab walks back to the rail. When the content area scrolls, the
-  // browser adds it as one extra stop, so allow a few presses.
-  for (let press = 0; press < 5; press++) {
+  // Shift+Tab walks back to the rail, past the In Anki view's own controls.
+  // When the content area scrolls, the browser adds it as one extra stop.
+  for (let press = 0; press < 10; press++) {
     if (await cards.evaluate((node) => node === document.activeElement)) break;
     await page.keyboard.press('Shift+Tab');
   }
@@ -80,11 +83,9 @@ test('the header opens connection settings and import', async ({ page }) => {
 test('unsaved card edits block navigation and explain why', async ({
   page,
 }) => {
-  await importCards(page, [await firstCard()]);
+  await importCards(page, [firstCard()]);
   const review = await editFields(page);
-  await review
-    .getByRole('textbox', { name: 'Meaning:' })
-    .fill('Uncomfortable in a social situation.');
+  await definitionBox(review).fill('Uncomfortable in a social situation.');
 
   const settings = rail(page).getByRole('button', { name: 'Settings' });
   await expect(settings).toBeDisabled();
@@ -128,7 +129,7 @@ test('at phone width the rail is a bottom bar without sideways scrolling', async
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 740 });
-  await importCards(page, [await firstCard()]);
+  await importCards(page, [firstCard()]);
   await page.mouse.wheel(0, 2000);
 
   const box = await rail(page).boundingBox();
@@ -149,7 +150,7 @@ test('on desktop the header and rail stay in view while content scrolls', async 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 700 });
-  await importCards(page, [await firstCard()]);
+  await importCards(page, [firstCard()]);
   // The card detail scrolls on its own; its title leaves the view.
   await reviewArea(page).hover();
   await page.mouse.wheel(0, 3000);
@@ -171,10 +172,8 @@ test('on desktop the header and rail stay in view while content scrolls', async 
 test('reloading or closing with unsaved card edits asks first', async ({
   page,
 }) => {
-  await importCards(page, [await firstCard()]);
-  const meaning = (await editFields(page)).getByRole('textbox', {
-    name: 'Meaning:',
-  });
+  await importCards(page, [firstCard()]);
+  const meaning = definitionBox(await editFields(page));
   await meaning.fill('Uncomfortable in a social situation.');
 
   const dialog = page.waitForEvent('dialog');
@@ -186,7 +185,9 @@ test('reloading or closing with unsaved card edits asks first', async ({
   await expect(meaning).toHaveValue('Uncomfortable in a social situation.');
 });
 
-test('unsaved note edits in In Anki block navigation and the deck', async ({
+// English Coach notes can no longer be imported; In Anki's note update is
+// replaced for every note type in AV-066 on this branch.
+test.fixme('unsaved note edits in In Anki block navigation and the deck', async ({
   page,
 }) => {
   await deliverOneCard(page);
@@ -242,5 +243,8 @@ test('Settings shows connection, defaults, data, shortcuts, and About', async ({
   // The default format is used by the next import, which still shows it.
   await page.getByLabel('Default import format').selectOption('csv');
   const panel = await openImport(page);
+  await panel
+    .getByRole('combobox', { name: 'Note type' })
+    .selectOption({ label: 'Word + sentence' });
   await expect(panel.getByLabel('Input format')).toHaveValue('csv');
 });

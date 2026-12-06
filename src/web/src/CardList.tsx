@@ -50,6 +50,7 @@ export function CardList({
   selectedId,
   onSelect,
   blocked,
+  describe,
 }: {
   cards: readonly Card[];
   stages: ReadonlyMap<string, CardStage>;
@@ -62,6 +63,8 @@ export function CardList({
   selectedId: string | null;
   onSelect: (id: string) => void;
   blocked: boolean;
+  /** The card's first field and its note type's name. */
+  describe: (card: Card) => { label: string; noteType: string };
 }) {
   return (
     <div className="card-list">
@@ -97,6 +100,7 @@ export function CardList({
             const summary = audio.get(card.id);
             const current = card.id === selectedId;
             const locked = blocked && !current;
+            const { label, noteType } = describe(card);
             return (
               <li key={card.id}>
                 <button
@@ -109,9 +113,7 @@ export function CardList({
                     if (!locked) onSelect(card.id);
                   }}
                 >
-                  <span className="card-row-title">
-                    {String(card.fields.target)}
-                  </span>
+                  <span className="card-row-title">{label}</span>
                   <ClipBar card={card} audio={summary} />
                   <span className="card-row-status">
                     <span className={`stage-badge ${stageTones[stage]}`}>
@@ -120,6 +122,7 @@ export function CardList({
                     <span className="card-row-audio">
                       {audioLabel(card, summary)}
                     </span>
+                    <span className="card-row-audio">{noteType}</span>
                   </span>
                 </button>
               </li>

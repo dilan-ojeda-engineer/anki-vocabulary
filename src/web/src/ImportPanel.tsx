@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
 import type { MappedWorkspace } from '../../shared/mapped-cards';
-import { ImportCards } from './ImportCards';
 import { MappedImport } from './MappedImport';
 import {
   importChoices,
@@ -13,8 +11,6 @@ import type { ImportChoice } from './noteTypeStatus';
 import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 import { useNoteTypes } from './useNoteTypes';
-
-const englishCoach = 'english-coach';
 
 /** Why only some note types, or none of the user's own, can be chosen. */
 function choiceNotice(
@@ -42,19 +38,17 @@ function choiceNotice(
 export function ImportPanel({
   open,
   onClose,
-  onSaved,
   ankiConnected,
   onMappedSaved,
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: (workspace: Workspace, count: number) => void;
   /** null while the connection is still unknown. */
   ankiConnected: boolean | null;
   onMappedSaved: (workspace: MappedWorkspace, count: number) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [selection, setSelection] = useState(englishCoach);
+  const [selection, setSelection] = useState('');
   // Read from Anki each time Import opens, so the statuses are current.
   const { list, mappings, failed, loading, reload } = useNoteTypes(
     open,
@@ -64,8 +58,7 @@ export function ImportPanel({
   const mapping =
     choices.find((choice) => choice.mapping?.id === selection)?.mapping ?? null;
   // A choice that became unusable is dropped, so it isn't picked again by itself later.
-  if (selection !== englishCoach && !mapping && !loading)
-    setSelection(englishCoach);
+  if (selection && !mapping && !loading) setSelection('');
   const notice = choiceNotice(ankiConnected, failed, loading, choices);
 
   useEffect(() => {
@@ -73,10 +66,8 @@ export function ImportPanel({
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      // The heading of the import form that is showing.
-      dialog
-        .querySelector<HTMLElement>(':scope > div:not([hidden]) h2')
-        ?.focus();
+      // The heading of the import form.
+      dialog.querySelector<HTMLElement>('h2')?.focus();
     } else if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -85,10 +76,12 @@ export function ImportPanel({
       <label>
         Note type
         <select
-          value={mapping ? selection : englishCoach}
+          value={mapping ? selection : ''}
           onChange={(event) => setSelection(event.target.value)}
         >
-          <option value={englishCoach}>English Coach (built in)</option>
+          <option value="" disabled>
+            Choose a note type
+          </option>
           {choices.map((item) =>
             item.mapping ? (
               <option key={item.noteTypeId} value={item.mapping.id}>
@@ -128,20 +121,25 @@ export function ImportPanel({
           Close
         </button>
       </div>
-      {/* English Coach stays mounted, so its draft survives switching types. */}
-      <div hidden={!!mapping}>
-        <ImportCards open={open} onSaved={onSaved} cardType={choice} />
-      </div>
       {mapping ? (
-        <div>
-          <MappedImport
-            key={mapping.id}
-            mapping={mapping}
-            cardType={choice}
-            onSaved={onMappedSaved}
-          />
+        <MappedImport
+          key={mapping.id}
+          mapping={mapping}
+          cardType={choice}
+          onSaved={onMappedSaved}
+        />
+      ) : (
+        <div className="import-panel">
+          <h2 id="import-heading" tabIndex={-1}>
+            Import cards
+          </h2>
+          <p>
+            Choose the note type of the cards you are importing. The list shows
+            the note types in Anki.
+          </p>
+          {choice}
         </div>
-      ) : null}
+      )}
     </dialog>
   );
 }

@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest';
 import {
   mappedAudioPlan,
   mappedCardLabel,
+  mappedCardText,
   mappedWorkspaceSchema,
   readMappedFields,
 } from '../../src/shared/mapped-cards';
@@ -100,6 +101,13 @@ it('reads card text, CSV, and TSV by field name, checked like JSON', async () =>
   };
 
   // Headings match any letter case and bold markers; a colon in the text is text.
+  // Copy card text gives card text that imports back to the same values.
+  const copied = await preview(
+    'paste',
+    mappedCardText(world.mapping, resilient),
+  );
+  expect(copied.entries.map((entry) => entry.fields)).toEqual([resilient]);
+
   const cardText = await preview(
     'paste',
     [

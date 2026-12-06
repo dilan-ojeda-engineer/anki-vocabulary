@@ -62,6 +62,10 @@ export const mappedCardUpdateSchema = z.strictObject({
   fields: mappedFieldsSchema,
   included: z.boolean(),
 });
+/** Deletes a card from the app, for this revision only. */
+export const mappedCardDeleteSchema = z.strictObject({
+  expectedRevision: z.number().int().positive(),
+});
 export const mappedCardPreviewRequestSchema = z.strictObject({
   templateIndex: z.number().int().nonnegative().max(100),
 });
@@ -122,6 +126,16 @@ export function mappedCardLabel(
   return fields[mapping.fields[0]!.name]?.trim() || '(empty)';
 }
 
+/**
+ * The card as card text, one "Field: value" heading per text field, the same
+ * format the importer reads back.
+ */
+export function mappedCardText(mapping: Mapping, fields: MappedFields): string {
+  return textFields(mapping)
+    .map((field) => `${field.name}: ${fields[field.name] ?? ''}`.trimEnd())
+    .join('\n');
+}
+
 const placementIdSchema = z.string().regex(/^[0-9]{1,3}$/);
 
 /** One clip: a field that needs audio, placed in its sound field or itself. */
@@ -138,6 +152,9 @@ export const mappedAudioItemSchema = z.strictObject({
   error: z.string().nullable(),
   /** Included in delivery; all clips are until the user changes it. */
   selected: z.boolean(),
+  /** An earlier clip of this field, kept to compare before replacing. */
+  previousKey: hashSchema.nullable(),
+  previousText: z.string().nullable(),
 });
 export const mappedAudioReviewSchema = z.strictObject({
   cardId: z.uuid(),
@@ -158,11 +175,20 @@ export const mappedAudioPreflightSchema = z.strictObject({
   }),
   voiceName: z.string(),
 });
-export const mappedAudioGenerateSchema = z.strictObject({
+/**
+ * Which clips to generate: every included clip still missing, the listed
+ * ones, or a fresh replacement of one finished clip.
+ */
+export const mappedAudioRequestSchema = z.strictObject({
   expectedRevision: z.number().int().positive(),
   expectedContentHash: hashSchema,
+  mode: z.enum(['missing', 'explicit', 'replacement']).default('missing'),
+  placementIds: z.array(placementIdSchema).max(500).default([]),
+});
+export const mappedAudioGenerateSchema = mappedAudioRequestSchema.extend({
   preflightId: z.uuid(),
 });
+export type MappedAudioRequest = z.input<typeof mappedAudioRequestSchema>;
 export const mappedAudioSelectionSchema = z.strictObject({
   expectedRevision: z.number().int().positive(),
   expectedContentHash: hashSchema,

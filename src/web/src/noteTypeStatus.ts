@@ -56,8 +56,8 @@ export type ImportChoice = {
 };
 
 /**
- * Every note type of the collection except English Coach, which Import
- * offers on its own. Only a structure that matches Anki today can be used.
+ * Every note type of the collection except the app's earlier English Coach
+ * type (removed in AV-065). Only a structure that matches Anki today can be used.
  */
 export function importChoices(
   list: NoteTypeList,

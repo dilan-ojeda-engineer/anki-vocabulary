@@ -62,5 +62,7 @@ export async function importAndApproveMapped(page: Page, json: string) {
   await dialog.getByRole('button', { name: 'Preview import' }).click();
   await dialog.getByRole('button', { name: 'Save selected cards' }).click();
   await page.getByRole('button', { name: 'Approve this revision' }).click();
-  await expect(page.getByText('Approved revision 1')).toBeVisible();
+  await expect(
+    page.getByText('Approved for this exact revision.'),
+  ).toBeVisible();
 }

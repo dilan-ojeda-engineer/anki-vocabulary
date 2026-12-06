@@ -166,7 +166,7 @@ Third-party template HTML, CSS, and scripts must not reach app commands, the ses
 Recorded on November 22, 2026, where the implementation refines the decisions above:
 
 - **Card storage:** mapped cards live in their own file, `mapped-cards.json`, rather than in `workspace.json`. English Coach cards and their schema are unchanged, so no workspace migration was needed. Audio records and receipts also have their own files: `audio/mapped-audio.json` and `delivery/mapped-delivery.json`.
-- **Cards view:** a switch shows either English Coach cards or mapped note type cards, rather than one mixed list.
+- **Cards view:** ~~a switch shows either English Coach cards or mapped note type cards, rather than one mixed list.~~ Replaced by AV-062 (December 5, 2026): one **Cards** page lists the cards of every note type, with the full review, audio, focus review, and send workflow, plus **Delete card**. English Coach cards are no longer shown ([CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md)).
 - **Saved format:** each mapping also stores its template names, in order (`templates`); they are fixed by the fingerprint.
 - **Audio placement IDs:** `<audio field index>:<entry index>`.
 - **Receipts:** an update in progress is saved as `pending` before `notes.update`; when a reply is lost, the note is compared with the pending values (applied: recorded) or the previous values (not applied: dropped).

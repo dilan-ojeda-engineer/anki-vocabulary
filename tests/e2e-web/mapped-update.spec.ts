@@ -6,10 +6,10 @@ import { importAndApproveMapped } from './mapped-steps';
 import { chooseDeck, openView } from './steps';
 
 async function generateAudio(page: Page) {
-  await page.getByRole('button', { name: /Generate \d+ missing clip/ }).click();
+  await page.getByRole('button', { name: 'Generate all missing' }).click();
   await page.getByRole('button', { name: 'Confirm generation' }).click();
   await expect(
-    page.getByRole('list', { name: 'Audio clips' }).getByText('Ready'),
+    page.getByRole('list', { name: 'Audio clips' }).getByText(/^complete ·/),
   ).toHaveCount(2);
 }
 
@@ -28,16 +28,19 @@ test('updates a delivered mapped note in place and blocks notes edited in Anki',
   const note = world.anki.notes[0]!;
 
   // Change the card, approve it again; its audio text is unchanged.
+  await page.getByRole('button', { name: 'Edit fields' }).click();
   await page
     .getByRole('textbox', { name: /^Definition/ })
     .fill('able to bounce back');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.getByRole('button', { name: 'Approve this revision' }).click();
-  await expect(page.getByText('Approved revision 2')).toBeVisible();
+  await expect(
+    page.getByText('Approved for this exact revision.'),
+  ).toBeVisible();
   await generateAudio(page);
   await expect(
     page
-      .getByRole('list', { name: 'Mapped card list' })
+      .getByRole('list', { name: 'Card list' })
       .getByRole('button', { name: /resilient/ }),
   ).toContainText('Changed after sending');
 

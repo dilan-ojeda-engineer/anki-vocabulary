@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
 import type {
-  AudioBatchRequest,
-  AudioPreflight,
-} from '../../shared/audio-generation';
-import { hasBlockingAudioFailure } from '../../shared/audio-generation';
+  MappedAudioPreflight,
+  MappedAudioReview,
+} from '../../shared/mapped-cards';
 import {
-  AudioRequestError,
-  generateAudio,
-  prepareAudio,
-  selectAudio,
-  selectionInFlight,
+  generateMappedAudio,
+  MappedRequestError,
+  prepareMappedAudio,
   WorkspaceConflictError,
 } from './api';
-import { currentSelection } from './cardStatus';
+import { mappedCardLabel } from '../../shared/mapped-cards';
+import type { Mapping } from '../../shared/mappings';
 import type { AudioSummary, Card } from './cardStatus';
 import type { Notice } from './StatusMessage';
 
@@ -25,32 +22,44 @@ const maxCardsPerRun = 50;
 
 type Planned = {
   card: Card;
-  /** Clips to include afterwards, only if the card still has none chosen then. */
-  includeAfter: AudioSummary['scope'] | null;
-  request: AudioBatchRequest;
-  preview: AudioPreflight;
+  /** The clips to generate for this card. */
+  placementIds: string[];
+  preview: MappedAudioPreflight;
 };
 
 export type BatchPreview = {
   cards: number;
   clips: number;
   characters: number;
-  allowance: AudioPreflight['allowance'];
-  provider: string;
+  allowance: MappedAudioPreflight['allowance'];
   voice: string;
   /** Cards left for a later run because of the per-run limit. */
   deferred: number;
 };
 
-/** New speech characters in a batch, counting identical text once. */
+/** New speech characters in a batch; text repeated across cards counts each time, so it never undercounts. */
 function newCharacters(planned: readonly Planned[]) {
-  const unique = new Map(
-    planned
-      .flatMap((entry) => entry.preview.uncachedRequests)
-      .map((entry) => [entry.key, entry.characterCount]),
+  return planned.reduce(
+    (sum, entry) => sum + entry.preview.uncachedCharacters,
+    0,
   );
-  return [...unique.values()].reduce((sum, count) => sum + count, 0);
 }
+
+/** A quota or configuration problem pauses the rest of the run. */
+function blocked(review: MappedAudioReview, placementIds: readonly string[]) {
+  return review.items.some(
+    (item) =>
+      placementIds.includes(item.placementId) &&
+      (item.state === 'paused' ||
+        item.error === 'quota' ||
+        item.error === 'configuration'),
+  );
+}
+
+const refOf = (card: Card) => ({
+  expectedRevision: card.revision,
+  expectedContentHash: card.contentHash,
+});
 
 function sameRevision(a: Card | undefined, b: Card) {
   return !!a && a.revision === b.revision && a.contentHash === b.contentHash;
@@ -68,14 +77,14 @@ export function useBatchAudio({
   candidates,
   cards,
   audio,
-  onChange,
+  mappingOf,
   onAudioChanged,
 }: {
   candidates: readonly Card[];
-  /** All cards, read again during the run to respect the latest selection. */
+  /** All cards, read again during the run to skip cards edited meanwhile. */
   cards: readonly Card[];
   audio: ReadonlyMap<string, AudioSummary>;
-  onChange: (workspace: Workspace) => void;
+  mappingOf: (card: Card) => Mapping | undefined;
   onAudioChanged: () => void;
 }) {
   const [planned, setPlanned] = useState<{
@@ -90,6 +99,11 @@ export function useBatchAudio({
   useEffect(() => {
     latest.current = cards;
   }, [cards]);
+
+  const label = (card: Card) => {
+    const mapping = mappingOf(card);
+    return mapping ? mappedCardLabel(mapping, card.fields) : '(unknown)';
+  };
 
   // A plan is shown only while every planned card is unchanged and still needs audio.
   const current =
@@ -108,7 +122,6 @@ export function useBatchAudio({
         clips: current.entries.reduce((sum, e) => sum + e.preview.clipCount, 0),
         characters: newCharacters(current.entries),
         allowance: current.entries.at(-1)!.preview.allowance,
-        provider: current.entries[0]!.preview.configuration.providerId,
         voice: current.entries[0]!.preview.voiceName,
         deferred: current.deferred,
       }
@@ -124,28 +137,20 @@ export function useBatchAudio({
       );
       const entries: Planned[] = [];
       for (const card of needing.slice(0, maxCardsPerRun)) {
-        const summary = audio.get(card.id)!;
-        const request: AudioBatchRequest = {
-          expectedRevision: card.revision,
-          expectedContentHash: card.contentHash,
-          placementIds: summary.pending,
+        const placementIds = audio.get(card.id)!.pending;
+        const result = await prepareMappedAudio(card.id, refOf(card), {
           mode: 'explicit',
-        };
-        const result = await prepareAudio(card.id, request);
+          placementIds,
+        });
         if (result.clipCount)
-          entries.push({
-            card,
-            includeAfter: summary.selected ? null : summary.scope,
-            request,
-            preview: result,
-          });
+          entries.push({ card, placementIds, preview: result });
       }
       const allowance = entries.at(-1)?.preview.allowance;
       if (
         allowance &&
         newCharacters(entries) > allowance.limit - allowance.used
       )
-        throw new AudioRequestError(
+        throw new MappedRequestError(
           'This batch exceeds the reported free allowance. Generate audio for fewer cards from their detail.',
         );
       if (!entries.length)
@@ -158,7 +163,7 @@ export function useBatchAudio({
       setNotice({
         tone: 'error',
         text:
-          error instanceof AudioRequestError
+          error instanceof MappedRequestError
             ? error.message
             : 'Could not prepare the batch. Check speech settings, the free allowance, and approvals.',
       });
@@ -167,46 +172,35 @@ export function useBatchAudio({
     }
   }
 
-  /** Includes the clips only if the card still has none chosen for this revision. */
-  async function includeIfNoneChosen(entry: Planned) {
-    const now = latest.current.find((card) => card.id === entry.card.id);
-    if (!entry.includeAfter?.length || !sameRevision(now, entry.card)) return;
-    // Skip when the user has chosen clips, or a choice of theirs is still saving.
-    if (currentSelection(now!).length || selectionInFlight(entry.card.id))
-      return;
-    try {
-      onChange(
-        await selectAudio(entry.card.id, {
-          expectedRevision: entry.card.revision,
-          expectedContentHash: entry.card.contentHash,
-          placementIds: entry.includeAfter,
-        }),
-      );
-    } catch {
-      /* The card changed meanwhile; its clips stay for the user to choose. */
-    }
-  }
-
   async function runOne(entry: Planned): Promise<Outcome> {
     const now = latest.current.find((card) => card.id === entry.card.id);
     if (!sameRevision(now, entry.card)) return { kind: 'skipped' };
     // A fresh preview rechecks the allowance and cannot have expired.
-    const fresh = await prepareAudio(entry.card.id, entry.request);
-    const result = await generateAudio(entry.card.id, {
-      ...entry.request,
-      preflightId: fresh.id,
-    });
-    await includeIfNoneChosen(entry);
-    if (hasBlockingAudioFailure(result, entry.request))
-      throw new AudioRequestError(
+    const choice = {
+      mode: 'explicit' as const,
+      placementIds: entry.placementIds,
+    };
+    const fresh = await prepareMappedAudio(
+      entry.card.id,
+      refOf(entry.card),
+      choice,
+    );
+    const result = await generateMappedAudio(
+      entry.card.id,
+      refOf(entry.card),
+      fresh.id,
+      choice,
+    );
+    if (blocked(result, entry.placementIds))
+      throw new MappedRequestError(
         'Paused after a quota or configuration error. Completed clips are saved; nothing was sent to a paid service.',
       );
     return {
       kind: 'done',
       failed: result.items.filter(
         (item) =>
-          entry.request.placementIds.includes(item.placementId) &&
-          item.audioState !== 'complete',
+          entry.placementIds.includes(item.placementId) &&
+          item.state !== 'complete',
       ).length,
     };
   }
@@ -267,7 +261,7 @@ export function useBatchAudio({
         }
         setNotice({
           tone: 'info',
-          text: `Generating audio for card ${index + 1} of ${queue.length}: ${String(entry.card.fields.target)}`,
+          text: `Generating audio for card ${index + 1} of ${queue.length}: ${label(entry.card)}`,
         });
         try {
           const outcome = await runOne(entry);
@@ -281,7 +275,7 @@ export function useBatchAudio({
             // Quota, configuration, or request problems stop the whole run.
             setNotice({
               tone: 'error',
-              text: `${error instanceof AudioRequestError ? error.message : 'Audio generation stopped after a request failure.'} Audio for ${totals.done} card(s) is saved.`,
+              text: `${error instanceof MappedRequestError ? error.message : 'Audio generation stopped after a request failure.'} Audio for ${totals.done} card(s) is saved.`,
             });
             return;
           }

@@ -10,33 +10,27 @@ test('sends approved mapped cards as tagged notes after an explicit confirmation
 }) => {
   addNoteType(world.anki, wordSentenceType);
   await importAndApproveMapped(page, wordSentenceJson);
-  await page
-    .getByRole('button', { name: 'Generate 2 missing clip(s)' })
-    .click();
+  await page.getByRole('button', { name: 'Generate all missing' }).click();
   await page.getByRole('button', { name: 'Confirm generation' }).click();
   await expect(
-    page.getByRole('list', { name: 'Audio clips' }).getByText('Ready'),
+    page.getByRole('list', { name: 'Audio clips' }).getByText(/^complete ·/),
   ).toHaveCount(2);
 
   const send = page.getByRole('button', { name: 'Send ready cards' });
   await expect(send).toBeDisabled();
   await expect(
-    page.getByText('Choose a destination deck in the header.', { exact: true }),
+    page.getByText('Send: Choose a destination deck in the header.'),
   ).toBeVisible();
   await chooseDeck(page, 'English::Test');
   await send.click();
 
-  const panel = page.getByRole('region', {
-    name: 'Confirm destination and cards',
-  });
+  const panel = page.getByRole('region', { name: 'Anki delivery preview' });
   await expect(panel).toContainText('Disposable · English::Test');
   await expect(panel).toContainText(
     'Word + sentence: up to 2 card(s) per note (Recognize, Recall)',
   );
   await expect(panel).toContainText('av-source::');
-  await expect(
-    panel.getByRole('list', { name: 'Cards to send' }),
-  ).toContainText('resilient');
+  await expect(panel.getByRole('listitem')).toContainText('resilient');
   const confirm = page.getByRole('button', { name: 'Confirm send to Anki' });
   await expect(confirm).toBeDisabled();
   expect(world.anki.notes).toHaveLength(0);
@@ -53,7 +47,7 @@ test('sends approved mapped cards as tagged notes after an explicit confirmation
   expect(world.anki.calls).not.toContain('noteTypes.create');
   await expect(
     page
-      .getByRole('list', { name: 'Mapped card list' })
+      .getByRole('list', { name: 'Card list' })
       .getByRole('button', { name: /resilient/ }),
   ).toContainText('Sent');
 });

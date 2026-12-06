@@ -1,6 +1,7 @@
 import { approveCardRequestSchema } from '../shared/card-import';
 import {
   mappedAudioGenerateSchema,
+  mappedAudioRequestSchema,
   mappedAudioSelectionSchema,
 } from '../shared/mapped-cards';
 import type { z } from 'zod';
@@ -52,8 +53,8 @@ export function mappedAudioRoutes(
     },
     {
       action: 'audio-prepare',
-      schema: approveCardRequestSchema,
-      run: (id, input: z.infer<typeof approveCardRequestSchema>) =>
+      schema: mappedAudioRequestSchema,
+      run: (id, input: z.infer<typeof mappedAudioRequestSchema>) =>
         speech(() => audio.prepare(id, input)),
     },
     {

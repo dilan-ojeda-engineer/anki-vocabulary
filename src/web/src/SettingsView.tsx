@@ -85,8 +85,8 @@ function CardsSettings() {
       <dl className="settings-facts">
         <dt>Note type</dt>
         <dd>
-          English Coach (built in), plus any note type whose structure you save
-          in Note types
+          Chosen at each import from the note types in Anki whose structure you
+          saved in Note types
         </dd>
       </dl>
       <p>

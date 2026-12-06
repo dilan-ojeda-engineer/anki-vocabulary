@@ -246,13 +246,23 @@ export class MappedUpdateService {
     return this.checkCard(sent, note, anki);
   }
 
+  /** The saved card, or null once Delete card removed it from the app. */
+  private async savedCard(cardId: string): Promise<MappedCard | null> {
+    try {
+      return (await this.cards.card(cardId)).card;
+    } catch (error) {
+      if (error instanceof MappedCardError && error.code === 'not-found')
+        return null;
+      throw error;
+    }
+  }
+
   /** What the card would change, if it is approved with a current mapping. */
   private async checkCard(
     receipt: MappedReceipt,
     note: MappedNote,
     anki: Note,
   ): Promise<Inspected> {
-    const { card } = await this.cards.card(receipt.cardId);
     const done = (state: MappedNote['state'], reason: string, more = {}) => ({
       note: { ...note, state, reason },
       anki,
@@ -260,6 +270,13 @@ export class MappedUpdateService {
       approved: null,
       ...more,
     });
+    const card = await this.savedCard(receipt.cardId);
+    // Delete card keeps the receipt; the note stays listed but can't be updated.
+    if (!card)
+      return done(
+        'up-to-date',
+        'Deleted from the app; the note in Anki is unchanged.',
+      );
     try {
       await this.mappings.requireCurrent(card.mappingId);
     } catch {

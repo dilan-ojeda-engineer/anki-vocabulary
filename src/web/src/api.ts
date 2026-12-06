@@ -7,7 +7,6 @@ import type {
   ImportRequest,
   UpdateCardRequest,
 } from '../../shared/card-import';
-import { audioPlanSchema } from '../../shared/audio-plan';
 import type { AudioSelectionRequest } from '../../shared/audio-plan';
 import {
   audioReviewSchema,
@@ -17,11 +16,7 @@ import type {
   AudioBatchRequest,
   AudioGenerateRequest,
 } from '../../shared/audio-generation';
-import {
-  deliveryPreviewSchema,
-  deliveryStatusSchema,
-} from '../../shared/delivery';
-import type { DeliveryRequest } from '../../shared/delivery';
+import { deliveryStatusSchema } from '../../shared/delivery';
 import { speechSettingsSchema } from '../../shared/speech-settings';
 import type { SpeechSettingsRequest } from '../../shared/speech-settings';
 import {
@@ -56,6 +51,7 @@ import {
   mappedWorkspaceSchema,
 } from '../../shared/mapped-cards';
 import type {
+  MappedAudioRequest,
   MappedCardUpdate,
   MappedImportRequest,
 } from '../../shared/mapped-cards';
@@ -127,16 +123,6 @@ export async function getDeliveryStatus() {
     );
   return deliveryStatusSchema.parse(await response.json());
 }
-export async function prepareDelivery(input: DeliveryRequest) {
-  return deliveryPreviewSchema.parse(
-    await post('/api/delivery/prepare', input),
-  );
-}
-export async function sendDelivery(previewId: string) {
-  return deliveryStatusSchema.parse(
-    await post('/api/delivery/send', { previewId, reviewed: true }),
-  );
-}
 
 export async function getAppInfo(): Promise<AppInfo> {
   const response = await fetch('/api/info', {
@@ -175,11 +161,6 @@ export async function approveCard(id: string, input: ApproveCardRequest) {
   return workspaceSchema.parse(await post(`/api/cards/${id}/approval`, input));
 }
 
-export async function getAudioPlan(id: string, input: ApproveCardRequest) {
-  return audioPlanSchema.parse(
-    await post(`/api/cards/${id}/audio-plan`, input),
-  );
-}
 export async function getAudioReview(id: string, input: ApproveCardRequest) {
   return audioReviewSchema.parse(
     await post(`/api/cards/${id}/audio-review`, input),
@@ -196,23 +177,10 @@ export async function generateAudio(id: string, input: AudioGenerateRequest) {
   );
 }
 
-// Selection saves still on their way to the server, per card.
-const selectionsInFlight = new Map<string, number>();
-
-/** True while a selection save for the card has not finished. */
-export function selectionInFlight(id: string) {
-  return (selectionsInFlight.get(id) ?? 0) > 0;
-}
-
 export async function selectAudio(id: string, input: AudioSelectionRequest) {
-  selectionsInFlight.set(id, (selectionsInFlight.get(id) ?? 0) + 1);
-  try {
-    return workspaceSchema.parse(
-      await post(`/api/cards/${id}/audio-selection`, input),
-    );
-  } finally {
-    selectionsInFlight.set(id, selectionsInFlight.get(id)! - 1);
-  }
+  return workspaceSchema.parse(
+    await post(`/api/cards/${id}/audio-selection`, input),
+  );
 }
 
 /** Note types of the connected collection; throws when Anki is unavailable. */
@@ -272,6 +240,13 @@ export async function approveMappedCard(id: string, input: ApproveCardRequest) {
   );
 }
 
+/** Deletes the card from the app only; Anki is not touched. */
+export async function deleteMappedCard(id: string, expectedRevision: number) {
+  return mappedWorkspaceSchema.parse(
+    await post(`/api/mapped-cards/${id}/delete`, { expectedRevision }),
+  );
+}
+
 export async function previewMappedCard(id: string, templateIndex: number) {
   return noteTypePreviewSchema.parse(
     await post(`/api/mapped-cards/${id}/preview`, { templateIndex }),
@@ -295,9 +270,19 @@ export async function reviewMappedAudio(id: string, ref: CardRef) {
   );
 }
 
-export async function prepareMappedAudio(id: string, ref: CardRef) {
+/** Which clips to make; without one, every included clip still missing. */
+export type MappedAudioChoice = Pick<
+  MappedAudioRequest,
+  'mode' | 'placementIds'
+>;
+
+export async function prepareMappedAudio(
+  id: string,
+  ref: CardRef,
+  choice: MappedAudioChoice = {},
+) {
   return mappedAudioPreflightSchema.parse(
-    await post(`/api/mapped-cards/${id}/audio-prepare`, ref),
+    await post(`/api/mapped-cards/${id}/audio-prepare`, { ...ref, ...choice }),
   );
 }
 
@@ -305,10 +290,12 @@ export async function generateMappedAudio(
   id: string,
   ref: CardRef,
   preflightId: string,
+  choice: MappedAudioChoice = {},
 ) {
   return mappedAudioReviewSchema.parse(
     await post(`/api/mapped-cards/${id}/audio-generate`, {
       ...ref,
+      ...choice,
       preflightId,
     }),
   );

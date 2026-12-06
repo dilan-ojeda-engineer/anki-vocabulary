@@ -1,12 +1,12 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.7
+**Manual version:** 1.8
 
-**Date:** December 4, 2026
+**Date:** December 5, 2026
 
 **Application version:** `0.1.0-dev.0` (local web app)
 
-This manual explains how to use the local web app to prepare English Coach vocabulary cards, add audio, send them to Anki, and update notes you have already sent. Every feature section lists what you need **before you start**, the **steps**, and the **result** you can expect afterwards.
+This manual explains how to use the local web app to prepare cards for the note types in your Anki collection, add audio, send them to Anki, and update notes you have already sent. Every feature section lists what you need **before you start**, the **steps**, and the **result** you can expect afterwards.
 
 ## Contents
 
@@ -20,6 +20,7 @@ This manual explains how to use the local web app to prepare English Coach vocab
 - [Part 3 — Working with cards](#part-3--working-with-cards)
   - [6. Import cards](#6-import-cards)
   - [7. Review and edit a card](#7-review-and-edit-a-card)
+  - [7a. Delete a card](#7a-delete-a-card)
   - [8. Approve a card](#8-approve-a-card)
   - [9. Focus review](#9-focus-review)
   - [10. Prepare and review audio for one card](#10-prepare-and-review-audio-for-one-card)
@@ -42,9 +43,7 @@ This manual explains how to use the local web app to prepare English Coach vocab
 - [Part 7 — Your own note types](#part-7--your-own-note-types)
   - [24. Browse and preview note types](#24-browse-and-preview-note-types)
   - [25. Set a note type's structure](#25-set-a-note-types-structure)
-  - [26. Import and review mapped cards](#26-import-and-review-mapped-cards)
-  - [27. Audio for mapped cards](#27-audio-for-mapped-cards)
-  - [28. Send mapped cards to Anki](#28-send-mapped-cards-to-anki)
+  - [26. Cards for your note types](#26-cards-for-your-note-types)
   - [29. Update mapped notes in Anki](#29-update-mapped-notes-in-anki)
 
 ---
@@ -63,9 +62,9 @@ Conventions:
 
 ### 2. What the app does
 
-The app is a workspace on your own computer for English Coach cards:
+The app is a workspace on your own computer for cards of the note types in your Anki collection:
 
-1. You **import** card text that you prepared (for example, with your English Coach prompt).
+1. You **import** card text that you prepared, for a note type whose structure you saved in **Note types** ([Part 7](#part-7--your-own-note-types)).
 2. You **review**, edit, and **approve** each card.
 3. You **generate audio** for the sentences you choose, using your ElevenLabs free allowance.
 4. You **send** approved cards with their audio to an Anki deck you choose.
@@ -82,11 +81,11 @@ Three rules hold everywhere in the app:
 | You need                                                                | Needed for                                  |
 | ----------------------------------------------------------------------- | ------------------------------------------- |
 | Windows with Node.js 26.13.x and npm 11.20.0, and `npm install` run once | Running the app                             |
-| Anki Desktop with the AnkiConnect add-on, running                       | Choosing a deck, sending, updating notes    |
+| Anki Desktop with the AnkiConnect add-on, running                       | Importing and approving cards, the card template preview, choosing a deck, sending, updating notes |
 | An ElevenLabs API key with free allowance left                          | Generating new audio (saved audio plays without it) |
 | Card text in a supported format                                         | Importing cards                             |
 
-You can import, review, edit, and approve cards while Anki is closed.
+Importing and approving check the note type in Anki, so Anki must be running for them. Saved cards can be read, edited, and voiced while Anki is closed.
 
 ### 4. Start and stop the app
 
@@ -117,7 +116,7 @@ To practise sending without touching your real Anki collection, close Anki and r
 
 - **Navigation rail** (left): **Cards**, **Note types**, **In Anki**, and **Settings**.
 - **Header** (top): the current view's title; the **Anki status** chip (click it to open the Anki connection settings); the **Destination deck** picker; and **+ Import cards**.
-- **Cards view**: the **Card list** with search and filters on one side, the card detail on the other, and the **batch bar** at the bottom. Once a note type's structure is saved, **English Coach cards** and **Mapped note type cards** switch between the two kinds of card ([Part 7](#part-7--your-own-note-types)).
+- **Cards view**: the **Card list** with search and filters on one side, the card detail on the other, and the **batch bar** at the bottom. Cards of every note type are in this one list; each row shows its note type's name.
 - **Note types view**: your Anki note types, their preview, and their structure: which fields are required and which need audio ([section 24](#24-browse-and-preview-note-types)).
 - **Status messages** use colours for information, success, warning, and error.
 - **Disabled buttons explain themselves.** A short reason appears under a blocked button, for example _Choose a destination deck in the header._
@@ -132,12 +131,13 @@ This is the whole workflow in short. Each step links to its full section.
 
 1. Start the app and Anki ([section 4](#4-start-and-stop-the-app)), then choose a deck in the header ([section 16](#16-anki-connection)).
 2. Save your speech key once in **Settings › Speech** ([section 17](#17-speech-key)).
-3. Choose **+ Import cards**, paste five cards, choose **Preview import**, then **Save selected cards** ([section 6](#6-import-cards)).
-4. Open each card, check it, and choose **Approve this revision** ([sections 7](#7-review-and-edit-a-card) and [8](#8-approve-a-card)).
-5. In the batch bar, choose **Generate missing and retry failed**, check the totals, and choose **Confirm batch generation** ([section 11](#11-generate-audio-for-many-cards)).
-6. Listen to the clips in each card's **Audio** section ([section 10](#10-prepare-and-review-audio-for-one-card)).
-7. Choose **Send ready cards**, review the preview, tick the confirmation, and choose **Confirm send to Anki** ([section 12](#12-send-cards-to-anki)).
-8. Study the new cards in Anki.
+3. Once per note type: in **Note types**, save its structure ([section 25](#25-set-a-note-types-structure)).
+4. Choose **+ Import cards**, choose the note type, paste five cards, choose **Preview import**, then **Save selected cards** ([section 6](#6-import-cards)).
+5. Open each card, check it, and choose **Approve this revision** ([sections 7](#7-review-and-edit-a-card) and [8](#8-approve-a-card)).
+6. In the batch bar, choose **Generate missing and retry failed**, check the totals, and choose **Confirm batch generation** ([section 11](#11-generate-audio-for-many-cards)).
+7. Listen to the clips in each card's **Audio** section ([section 10](#10-prepare-and-review-audio-for-one-card)).
+8. Choose **Send ready cards**, review the preview, tick the confirmation, and choose **Confirm send to Anki** ([section 12](#12-send-cards-to-anki)).
+9. Study the new cards in Anki.
 
 ---
 
@@ -150,22 +150,22 @@ Use this to add new cards to your workspace.
 **Before you start:**
 
 - No card has unsaved edits.
-- Your cards are in one of the supported formats: **Official card text (separate cards with ---)**, **JSON array**, **CSV**, or **TSV**. The fields for each format are described in [IMPORT_FORMATS.md](IMPORT_FORMATS.md).
+- Anki is running: the panel lists the note types in Anki, and cards are checked against the note type's saved structure.
+- The note type shows **Structure saved** in **Note types** ([section 25](#25-set-a-note-types-structure)).
 - A file must be UTF-8 and no larger than 2 MB.
-- Anki does not need to be running.
 
 **Steps:**
 
-1. Choose **+ Import cards** in the header. The import panel opens with **Note type** set to **English Coach (built in)**. For your own note types, see [section 26](#26-import-and-review-mapped-cards).
-2. Choose the **Input format**. It starts with your default from Settings, and choosing a file sets it from the file name.
-3. Paste the text into **Card text or file contents**, or use **Or choose a UTF-8 file**.
-4. Choose **Preview import**. Each card is shown with its status; cards with problems are marked **Needs attention**.
-5. Tick the cards you want and choose **Save selected cards**.
-6. Choose **Close** (or press `Esc`) to close the panel.
+1. Choose **+ Import cards** in the header.
+2. In **Note type**, choose the note type of your cards. The list shows every note type in Anki, read again each time the panel opens. Only note types with **Structure saved** can be chosen; the others are greyed out with their status: _No structure yet_ or _Changed in Anki – review_ (set up or review the structure, [section 25](#25-set-a-note-types-structure)), or _Not supported_ (cloze).
+3. Choose the **Input format**: **Official card text (separate cards with ---)**, **JSON array**, **CSV**, or **TSV**. It starts with your default from Settings, and choosing a file sets it from the file name. Every format uses the note type's field names, and every value is text: in **Official card text**, each field starts with its name and a colon (like `Word:`) and cards are separated by `---`; a **JSON array** has one object per card keyed by field names; **CSV** and **TSV** name the columns with field names in the first row. Leave out fields that hold another field's sound. The panel lists the required fields, and the placeholder shows each format with your field names. Details: [IMPORT_FORMATS.md](IMPORT_FORMATS.md#your-own-note-types).
+4. Paste the text into **Card text or file contents**, or use **Or choose a UTF-8 file**.
+5. Choose **Preview import**. Each card is checked against the saved structure: a key that isn't a field, a field that holds sound, a value that isn't text, or an empty required field marks it **Needs attention**.
+6. Tick the cards you want and choose **Save selected cards**.
 
 **Result:**
 
-- The selected cards are saved in your local workspace and appear in the card list as **To review**.
+- The selected cards are saved in your local workspace and appear in the card list as **To review**, with their note type's name.
 - Invalid cards are not saved.
 - Each card keeps its **Original imported source**, so you can always see what you pasted.
 - Anki is unchanged.
@@ -181,21 +181,44 @@ Use this to check a card's content, correct it, or exclude it.
 
 **Steps:**
 
-1. In the **Card list**, find the card. Use **Search cards** or a filter: **All**, **To review**, **Audio**, **Ready**, **Sent**, or **Changed after sending**. Each filter shows its count.
-2. Select the card. The detail shows a **Card preview** with the **Front** and **Back** as they will look in Anki.
-3. Choose **Edit fields** (or press `E`). Change the fields; the **Live preview** updates as you type.
-4. Untick **Include this card** if you do not want to send it. Excluded cards show **Excluded**.
-5. Choose **Save changes** (`Ctrl+S`), or **Discard edits** to throw your changes away. **Close editor** leaves edit mode.
-6. Optional: **Copy card text** copies the card to the clipboard.
+1. In the **Card list**, find the card. **Search cards** matches the text of every field and the note type's name. The filters **All**, **To review**, **Audio**, **Ready**, **Sent**, and **Changed after sending** each show their count.
+2. Select the card. Its header shows _Card N of M_, the note type, and the revision. Under **Card preview**, **Fields** lists each field and its text.
+3. To see the card as Anki shows it, choose a **Card template** under **Template preview** and choose **Preview saved card**. Anki must be running; without it, use the **Fields** list.
+4. Choose **Edit fields** (or press `E`). There is a box for every field except those that hold another field's sound, each marked _required_ or _optional_ and _needs audio_. While you type, the preview is titled **Live preview** and **Fields** follows your edits.
+5. Untick **Include this card** if you do not want to send it. Excluded cards show **Excluded**.
+6. Choose **Save changes** (`Ctrl+S`), or **Discard edits** to throw your changes away. **Close editor** leaves edit mode.
+7. Optional: **Copy card text** copies the card as card text, one `Field: text` line per field, the same format **+ Import cards** reads.
 
 **Result:**
 
 - Saving creates a new revision of the card.
-- If the content changed, **approval is removed** and audio chosen for the old version no longer counts. The card shows **Edited** or **Needs approval**, and changed text needs new matching audio.
-- Fields with problems are marked, and the card can't be approved until you fix them.
+- If the content changed, **approval is removed** and audio made for the old text no longer counts. The card shows **Edited** or **Needs approval**, and changed text needs new matching audio.
 - Anki is unchanged.
 
-**Good to know:** If the same card changed in another browser tab, the app keeps your unsaved draft and offers **Copy unsaved draft** and **Refresh saved card**, so you don't lose work.
+**Good to know:** If the same card changed in another browser tab, the app keeps your unsaved draft and offers **Refresh saved card and discard draft**; copy your draft first if you need it.
+
+**Older structures:** after you save a new structure version for a note type ([section 25](#25-set-a-note-types-structure)), a card on the old one shows _This card uses an older structure of …_ and **Move cards to the newest structure**. Values carry over by field name and each card needs approval again.
+
+### 7a. Delete a card
+
+Use this to remove a card you don't want from the app.
+
+**Before you start:**
+
+- The card has no unsaved edits.
+- The card isn't being sent or updated in Anki at that moment.
+
+**Steps:**
+
+1. Open the card and choose **Delete card**.
+2. Read the confirmation: _Delete "…" from the app? Its text, approval, and clips are removed. Nothing changes in Anki; a note already sent stays there._
+3. Choose **Confirm delete**, or **Cancel**.
+
+**Result:**
+
+- The card, its revisions, approval, and clips are removed from the app. Audio files no other card uses are deleted.
+- Anki is unchanged. If the card was sent, its note stays in Anki, and the app keeps its delivery receipt, so the same card is never sent twice.
+- In **In Anki**, a sent note whose card you deleted stays listed with _Deleted from the app; the note in Anki is unchanged._ It can't be updated from the app.
 
 ### 8. Approve a card
 
@@ -203,8 +226,9 @@ Approval says "this exact text is ready for audio and Anki".
 
 **Before you start:**
 
+- Anki is running: approval checks that the note type hasn't changed since its structure was saved.
 - The card is saved, with no unsaved edits.
-- All fields are valid.
+- Every required field has text, and at least one card template front would show something.
 - **Include this card** is ticked.
 
 **Steps:**
@@ -227,19 +251,20 @@ Use focus review to go through cards one at a time, shown full screen as they lo
 
 - At least one card is saved.
 - No card has unsaved edits.
+- Anki is running, to show the card template. Without it, focus review lists the fields and their text.
 
 **Steps:**
 
-1. Open a card and choose **Focus review**.
-2. Read the card. Use **Previous** and **Next** (`←` / `→`) to move between cards in the current filter.
-3. Choose **Approve this revision** to approve, or **Edit** to correct the card.
-4. Choose **Close** to leave.
+1. Open a card and choose **Focus review**. The card shows its **Front** and **Back**, made with the note type's first card template.
+2. Use **Previous** and **Next** (`←` / `→`) to move between cards in the current filter.
+3. Choose **Approve this revision** (`Ctrl+Enter`) to approve, or **Edit** to correct the card.
+4. Choose **Close** (or press `Esc`) to leave.
 
 **Result:** Cards are approved or edited exactly as in sections [7](#7-review-and-edit-a-card) and [8](#8-approve-a-card). Nothing is sent to Anki.
 
 ### 10. Prepare and review audio for one card
 
-Use this to choose which sentences get audio and to generate the clips.
+Use this to choose which clips go to Anki and to generate them.
 
 **Before you start:**
 
@@ -249,12 +274,12 @@ Use this to choose which sentences get audio and to generate the clips.
 
 **Steps:**
 
-1. Open the card and go to its **Audio** section. Each item is marked **Target**, **Front example**, or an additional example.
-2. Choose the clips you want. **Include all clips** selects all of them, and **Clear** removes the selection.
+1. Open the card and go to its **Audio** section. Each field that needs audio and has text gets one clip. It shows the field and where the sound goes, for example _Word → Word audio_, or _Sentence (sound in this field)_.
+2. Ticked clips go to Anki; all are ticked at first. Untick the ones you don't want. **Include all clips** ticks all of them, and **Clear** unticks them all.
 3. Choose **Generate all missing**, or **Generate this item** for a single clip.
-4. Check the summary: provider, voice, number of clips, and your reported free allowance.
+4. Check the **Audio batch preview**: number of clips, voice, new characters, and your reported free allowance.
 5. Choose **Confirm generation**, or **Cancel**.
-6. Listen to each clip. If one failed, choose **Retry this item**. To replace a clip you don't like, choose **Generate replacement**.
+6. Listen to each clip. If one failed, choose **Retry this item**. To replace a clip you don't like, choose **Generate replacement**; the previous clip stays below it to compare. If the replacement fails, the current clip is kept.
 
 **Result:**
 
@@ -262,7 +287,8 @@ Use this to choose which sentences get audio and to generate the clips.
 - Clips with exactly the same text and voice are reused from the cache instead of being generated again.
 - If generation stops partway, finished clips are kept, and the rest need an explicit retry.
 - The app never switches to a paid service. If the free allowance can't cover the request, nothing is generated.
-- After an edit and re-approval, older clips appear for comparison.
+- After an edit and re-approval, or a replacement, the previous clip appears for comparison.
+- A card with no ticked clips is ready to send without audio.
 - Anki is unchanged.
 
 The voice is Sarah (`eleven_multilingual_v2`, MP3). How the key is stored is described in [SPEECH_SETTINGS.md](SPEECH_SETTINGS.md).
@@ -287,7 +313,7 @@ The batch bar at the bottom of **Cards** generates audio for all your approved c
 **Result:**
 
 - Missing and failed clips are generated for the approved cards.
-- For cards where you had not chosen any clips yet, the new clips are included automatically. You can untick them in the card detail.
+- New clips are ticked to go to Anki unless you unticked them. You can untick them in the card detail.
 - If the batch exceeds your free allowance, it is refused. Generate audio for fewer cards from their detail instead.
 - If a quota or configuration error pauses the batch, completed clips are saved and nothing is sent to a paid service.
 - If you close the browser, the current request may still finish. Run the batch again to pick up the remaining clips.
@@ -307,18 +333,20 @@ Use this to create new Anki notes from your ready cards.
 **Steps:**
 
 1. In the batch bar, choose **Send ready cards**. (From a card's detail, **Go to sending** takes you there.)
-2. Under **Confirm destination and items**, check the deck and the list of cards.
+2. Under **Confirm destination and cards**, check the Anki profile and deck, each note type and its card templates, the tags the app adds, and the list of cards.
 3. Tick **I reviewed these cards and listened to their selected audio.**
 4. Choose **Confirm send to Anki**, or **Cancel**.
 5. Wait for **Last delivery result**. Don't resend while the app says _Working on delivery…_
 
 **Result:**
 
-- Each card becomes a new note, with its audio, in the chosen deck. New notes use the current smaller note layout ([section 19](#19-how-your-notes-look-in-anki)).
+- Each card becomes one note of its note type, with its audio, in the chosen deck, tagged `anki-vocabulary` and `av-source::` followed by the card's ID. Your note types are not changed.
 - The app saves a **delivery receipt** for each card, and the card shows **Sent**.
 - Sending the same card again is safe. If nothing changed, the result is "unchanged" and Anki is not written to.
-- If a send is interrupted (for example, Anki doesn't answer), choose **Send ready cards** again. The app first checks what Anki already has, so no duplicate notes are created.
-- If you edit a card after sending it, it shows **Changed after sending**. To change the note in Anki, use [section 14](#14-update-a-note-in-anki).
+- If a send is interrupted (for example, Anki doesn't answer), choose **Send ready cards** again. The app first looks for the card's tag in Anki, so no duplicate notes are created.
+- Like Anki itself, the app cannot add a second note of the same note type with the same first field: the result lists it as **Not sent** with _Anki refused this note. Another note of this type may already have the same first field._ Change the card, approve it again, and send.
+- One send covers up to 50 ready cards; send again for the rest.
+- If you edit a card after sending it, it shows **Changed after sending**. To change the note in Anki, use [section 29](#29-update-mapped-notes-in-anki).
 
 ---
 
@@ -429,7 +457,7 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 
 **Settings sections:**
 
-- **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _English Coach (built in), plus any note type whose structure you save in Note types_.
+- **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _Chosen at each import from the note types in Anki whose structure you saved in Note types_.
 - **Data & storage:** your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**. Everything is saved in one database file, `app.db`, in that folder. The speech key is never shown. This section also has **Clear sent cards** (below).
 - **Keyboard shortcuts:**
 
@@ -462,9 +490,8 @@ Once cards are in Anki, the app no longer needs its own copy of their text and a
 
 ### 19. How your notes look in Anki
 
-- New notes use the app's own English Coach note type, with a smaller field layout (version 2). It keeps your teaching fields and audio, plus two small identity fields (`AvSourceId` and `AvProfileVersion`) that the app uses to recognise the note. Don't edit or delete those two fields.
-- Notes sent before this layout (version 1) keep working: they can still be found, compared, and updated in place. They are not converted.
-- Card templates, styling, and audio placement are the same in both layouts.
+- A new note is a note of the card's own note type: each field gets the card's text, and each clip goes in the field its structure names. The app adds the tags `anki-vocabulary` and `av-source::` followed by the card's ID, and changes nothing else in your note type.
+- English Coach notes sent by earlier versions use the app's English Coach note type (layout version 1 or 2). They can still be found and updated in place in **In Anki** ([Part 4](#part-4--notes-already-in-anki)) until a later version.
 
 Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 
@@ -484,6 +511,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 | The note was edited outside the app                                            | The note was changed directly in Anki                        | Follow [section 15](#15-when-a-note-was-changed-in-anki)                                                                   |
 | _Save or discard your edits before switching views._                           | Unsaved edits                                                | Save or discard them                                                                                                       |
 | _File is larger than 2 MB._                                                    | The import file is too large                                 | Split the file                                                                                                             |
+| The **Template preview** or focus review shows no card | Anki is closed | Start Anki; the **Fields** list shows the card's text meanwhile |
 | A note type is greyed out in **Note type** when importing                      | It has no structure yet, changed in Anki since its structure was saved, or is a cloze note type | In **Note types**, set up or review its structure ([section 25](#25-set-a-note-types-structure)); cloze note types are not supported |
 | _The saved key could not be unlocked._                                         | The encrypted key can't be read on this account or device    | Replace or remove the key                                                                                                  |
 
@@ -498,7 +526,9 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 ### 22. Current limits
 
 - **Clear sent cards** clears English Coach cards only. Cards for your own note types are kept in full until a later version.
-- Besides English Coach, you can set a structure for your own note types ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Their cards can be imported in every input format, using the note type's field names; each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
+- Cards are made for note types whose structure you saved ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
+- Importing, approving, and the template preview need Anki running.
+- English Coach cards made by earlier versions are no longer shown in **Cards**; Part 4 still updates English Coach notes already in Anki until a later version.
 - Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).
 - The app doesn't generate card text; you import cards you prepared.
@@ -524,7 +554,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 
 ## Part 7 — Your own note types
 
-Besides the built-in English Coach note type, the app can prepare cards for a note type you made in Anki. You tell the app which of its fields are required and which need audio (its **structure**); cards are checked against it. The app never changes the note type itself. Cloze note types are not supported. The design is in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md).
+The app prepares cards for the note types in your Anki collection. You tell the app which of its fields are required and which need audio (its **structure**); cards are checked against it. The app never changes the note type itself. Cloze note types are not supported. The design is in [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md).
 
 ### 24. Browse and preview note types
 
@@ -556,44 +586,9 @@ Besides the built-in English Coach note type, the app can prepare cards for a no
 
 **After updating from version 1.4 of the app:** structures saved earlier with roles are converted the first time the app starts: a field voiced by an audio field now **Needs audio**, with its sound going in that audio field, and list fields become text with one entry per line. Unsent cards need approval again, and their audio needs generating again (clips with the same text and voice are reused). Sent cards still show **Sent**.
 
-### 26. Import and review mapped cards
+### 26. Cards for your note types
 
-**Before you start:** the note type shows **Structure saved** in **Note types**, and Anki is running (the app checks the structure is still current).
-
-**Steps:**
-
-1. Choose **+ Import cards**, then choose your note type in **Note type**. The list shows every note type in Anki, read again each time the panel opens. Only note types with **Structure saved** can be chosen; the others are greyed out with their status: _No structure yet_ or _Changed in Anki – review_ (set up or review the structure, [section 25](#25-set-a-note-types-structure)), or _Not supported_ (cloze). Without Anki, only **English Coach (built in)** is offered.
-2. Choose the **Input format** and paste into **Card text or file contents**, or use **Or choose a UTF-8 file**. Every format uses the note type's field names, and every value is text: in **Official card text**, each field starts with its name and a colon (like `Word:`) and cards are separated by `---`; a **JSON array** has one object per card keyed by field names; **CSV** and **TSV** name the columns with field names in the first row. Leave out fields that hold another field's sound. The panel lists the note type's required fields, and the placeholder shows each format with your field names. Details: [IMPORT_FORMATS.md](IMPORT_FORMATS.md#your-own-note-types).
-3. Choose **Preview import**. Each card is checked against the saved structure: a key that isn't a field, a field that holds sound, a value that isn't text, or an empty required field marks it **Needs attention**. Tick the valid cards and choose **Save selected cards**.
-4. In **Cards**, choose **Mapped note type cards** to see them. Select a card: it has a text box for every field except those that hold sound, each marked _required_ or _optional_ and _needs audio_. Edit its fields and choose **Save changes**, or **Discard edits**.
-5. Choose **Preview saved card** with a **Card template** to see it as Anki would.
-6. Choose **Approve this revision**.
-
-**Result:** Cards appear as **To review**, then **Approved**. Any edit clears approval. Approval is refused when a required field is empty, when no template front would show anything, or when the note type changed in Anki since its structure was saved. After you save a new structure version, a card on the old one offers **Move cards to the newest structure**: values carry over by field name and each card needs approval again.
-
-### 27. Audio for mapped cards
-
-**Before you start:** the card is approved and a speech key is saved ([section 17](#17-speech-key)).
-
-**Steps:**
-
-1. In the card's **Audio** section, each field that needs audio and has text gets one clip. It shows the field and where the sound goes, for example _Sentence → Sentence audio_, or _Sentence (sound in this field)_.
-2. Choose **Generate N missing clip(s)**, check the summary, and choose **Confirm generation** or **Cancel**.
-3. Listen to each clip. Untick **Include** for clips you don't want in Anki.
-
-**Result:** Clips are saved for this exact revision. Clips with the same text and voice are reused instead of generated again. As for English Coach, nothing is generated unless the free allowance covers it, and there is no paid fallback.
-
-### 28. Send mapped cards to Anki
-
-**Before you start:** Anki is connected, a deck is chosen in the header, and the cards are approved with all their included clips generated.
-
-**Steps:**
-
-1. In **Mapped note type cards**, choose **Send ready cards** in the bar at the bottom.
-2. Under **Confirm destination and cards**, check the profile and deck, the note type and its templates, and the tags.
-3. Tick **I reviewed these cards and listened to their selected audio.**, then choose **Confirm send to Anki**, or **Cancel**.
-
-**Result:** Each card becomes one note, with its audio, tagged `anki-vocabulary` and `av-source::` followed by the card's ID. The card shows **Sent**. Your note type is not changed. If Anki doesn't answer, the card shows **Not sure it was sent**: send again and the app first looks for the card's tag in Anki, records the note if it is there, and never creates a second one. Like Anki itself, the app cannot add a second note of the same note type with the same first field: the result lists it as **Not sent** with _Anki refused this note. Another note of this type may already have the same first field._ Nothing was created; change the card, approve it again, and send. Anki's tag sidebar lists one `av-source` tag per card you send.
+Cards of every note type are prepared in the one **Cards** view: import ([section 6](#6-import-cards)), review and edit ([section 7](#7-review-and-edit-a-card)), delete ([section 7a](#7a-delete-a-card)), approve ([section 8](#8-approve-a-card)), focus review ([section 9](#9-focus-review)), audio ([sections 10](#10-prepare-and-review-audio-for-one-card) and [11](#11-generate-audio-for-many-cards)), and sending ([section 12](#12-send-cards-to-anki)). If Anki doesn't answer during a send, the card shows **Not sure it was sent** in the send result; send again and the app records the note it finds instead of creating a second one. Anki's tag sidebar lists one `av-source` tag per card you send.
 
 ### 29. Update mapped notes in Anki
 

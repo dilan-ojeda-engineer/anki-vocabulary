@@ -1,6 +1,7 @@
 import { mappedWorkspaceSchema } from '../shared/mapped-cards';
 import type { MappedCard, MappedWorkspace } from '../shared/mapped-cards';
 import {
+  clearCards,
   nextPosition,
   readApproval,
   readSelection,
@@ -85,4 +86,28 @@ export function writeNoteTypeCards(
     writeApproval(db, card);
     writeSelection(db, card);
   }
+}
+
+/**
+ * Deletes a card's content: field values, approval, audio choice, clips, and
+ * audio files no other clip uses. A card with a delivery receipt keeps its
+ * row (first field, revision, hash), as Clear sent cards does, so its note is
+ * never sent twice; any other card's row goes too. Returns false, changing
+ * nothing, while the card is being sent or its note is being updated.
+ */
+export function removeNoteTypeCard(db: Database, id: string): boolean {
+  const busy = db
+    .prepare(
+      `SELECT 1 FROM deliveries WHERE card_id = ?
+         AND state IN ('pending', 'creating', 'ambiguous')
+       UNION SELECT 1 FROM note_updates WHERE card_id = ?
+         AND state IN ('pending', 'writing', 'ambiguous', 'conflict')`,
+    )
+    .get(id, id);
+  if (busy) return false;
+  clearCards(db, [id]);
+  const sent = db.prepare('SELECT 1 FROM deliveries WHERE card_id = ?').get(id);
+  if (!sent)
+    db.prepare("DELETE FROM cards WHERE id = ? AND kind = 'note-type'").run(id);
+  return true;
 }

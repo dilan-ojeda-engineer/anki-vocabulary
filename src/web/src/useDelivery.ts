@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import type { Workspace } from '../../shared/card-import';
-import type { DeliveryItem, DeliveryPreview } from '../../shared/delivery';
-import { DeliveryRequestError, prepareDelivery, sendDelivery } from './api';
+import type { MappedWorkspace } from '../../shared/mapped-cards';
+import type {
+  MappedDeliveryItem,
+  MappedDeliveryPreview,
+} from '../../shared/mapped-delivery';
+import {
+  MappedRequestError,
+  prepareMappedDelivery,
+  sendMappedDelivery,
+} from './api';
 import type { Card } from './cardStatus';
 import type { Notice } from './StatusMessage';
 
@@ -29,19 +36,19 @@ export function useDelivery({
   receipts,
   onSent,
 }: {
-  workspace: Workspace;
+  workspace: MappedWorkspace;
   deckId: string;
   /** Saved receipts, read by the card progress hook. */
-  receipts: readonly DeliveryItem[];
+  receipts: readonly MappedDeliveryItem[];
   /** Called after every send attempt; the caller re-reads receipts. */
   onSent: () => void;
 }) {
   const [preview, setPreview] = useState<{
-    result: DeliveryPreview;
+    result: MappedDeliveryPreview;
     ids: string[];
     signature: string;
   } | null>(null);
-  const [outcome, setOutcome] = useState<DeliveryItem[]>([]);
+  const [outcome, setOutcome] = useState<MappedDeliveryItem[]>([]);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -62,7 +69,7 @@ export function useDelivery({
     setReviewed(false);
     setOutcome([]);
     try {
-      const result = await prepareDelivery({
+      const result = await prepareMappedDelivery({
         deckId,
         cards: cards.map((card) => ({
           id: card.id,
@@ -79,7 +86,7 @@ export function useDelivery({
       setNotice({
         tone: 'error',
         text:
-          error instanceof DeliveryRequestError
+          error instanceof MappedRequestError
             ? error.message
             : 'Could not prepare delivery. Check Anki and the saved revisions.',
       });
@@ -93,7 +100,7 @@ export function useDelivery({
     setBusy(true);
     setNotice(null);
     try {
-      const result = await sendDelivery(visible.previewId);
+      const result = await sendMappedDelivery(visible.previewId);
       setOutcome(result.items);
       setNotice({
         tone: result.items.every((item) => item.state === 'complete')
@@ -105,9 +112,9 @@ export function useDelivery({
       setNotice({
         tone: 'error',
         text:
-          error instanceof DeliveryRequestError
+          error instanceof MappedRequestError
             ? error.message
-            : 'Delivery was interrupted. Send ready cards again to reconcile before retrying.',
+            : 'Delivery was interrupted. Send ready cards again; the app checks Anki first and never sends twice.',
       });
     } finally {
       setPreview(null);

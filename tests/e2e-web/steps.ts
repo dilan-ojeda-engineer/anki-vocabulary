@@ -1,17 +1,35 @@
-import type { Page } from '@playwright/test';
-import { loadFixtureCards } from '../helpers/fixture-cards';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures';
 
 // User steps shared by the browser tests. They locate controls by accessible
-// role and name only; when the layout changes (AV-041 to AV-048), update the
-// navigation inside these steps rather than every test.
+// role and name only; when the layout changes, update the navigation inside
+// these steps rather than every test. Card steps need the wordSentence option
+// (fixtures.ts): Word + sentence in the fake Anki with its structure saved.
 
 export const editedMeaning = 'Uncomfortable in a social situation.';
 
-/** The first fixture card; its target word is "awkward". */
-export async function firstCard() {
-  const [card] = await loadFixtureCards();
-  return card!;
+/** Two Word + sentence cards; each has two clips (Word and Sentence). */
+export const fixtureCards = [
+  {
+    Word: 'awkward',
+    Definition: 'Causing or feeling embarrassment.',
+    Sentence: 'There was an awkward silence.',
+  },
+  {
+    Word: 'draining',
+    Definition: 'Very tiring.',
+    Sentence: 'The long meeting was draining.',
+  },
+];
+
+/** The first fixture card; its word is "awkward". */
+export function firstCard() {
+  return fixtureCards[0]!;
+}
+
+/** The Definition box of the open card's editor. */
+export function definitionBox(scope: Page | Locator) {
+  return scope.getByRole('textbox', { name: /^Definition/ });
 }
 
 export function importPanel(page: Page) {
@@ -31,6 +49,9 @@ export async function openImport(page: Page) {
 
 export async function previewImport(page: Page, entries: unknown[]) {
   const panel = await openImport(page);
+  await panel
+    .getByRole('combobox', { name: 'Note type' })
+    .selectOption({ label: 'Word + sentence' });
   await panel.getByLabel('Input format').selectOption('json');
   await panel
     .getByLabel('Card text or file contents')
@@ -67,7 +88,7 @@ export async function approveCurrentCard(page: Page) {
 
 /** Imports and approves the first fixture card. */
 export async function importApprovedCard(page: Page) {
-  await importCards(page, [await firstCard()]);
+  await importCards(page, [firstCard()]);
   await approveCurrentCard(page);
 }
 
@@ -85,6 +106,14 @@ export async function generateQueuedAudio(page: Page) {
   await expect(
     bar.getByText(/^(Generated audio for|Paused after)/),
   ).toBeVisible();
+}
+
+/** Generates the open card's missing clips from its Audio panel. */
+export async function generateCardAudio(page: Page) {
+  const review = reviewArea(page);
+  await review.getByRole('button', { name: 'Generate all missing' }).click();
+  await review.getByRole('button', { name: 'Confirm generation' }).click();
+  await expect(review.getByText(/^Audio batch finished/)).toBeVisible();
 }
 
 export async function chooseDeck(page: Page, name: string) {

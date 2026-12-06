@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { z } from 'zod';
 import { approveCardRequestSchema } from '../shared/card-import';
 import {
+  mappedCardDeleteSchema,
   mappedCardMoveSchema,
   mappedCardPreviewRequestSchema,
   mappedCardUpdateSchema,
@@ -82,6 +83,11 @@ function actionsFor(
       schema: approveCardRequestSchema,
       run: (input: z.infer<typeof approveCardRequestSchema>) =>
         cards.approve(cardId, input),
+    },
+    delete: {
+      schema: mappedCardDeleteSchema,
+      run: (input: z.infer<typeof mappedCardDeleteSchema>) =>
+        cards.remove(cardId, input.expectedRevision),
     },
     preview: {
       schema: mappedCardPreviewRequestSchema,

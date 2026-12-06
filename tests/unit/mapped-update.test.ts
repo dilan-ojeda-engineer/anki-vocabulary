@@ -102,6 +102,17 @@ it('lists a delivered note as up to date, then ready after its card changes', as
   expect((await stateOf(world)).state).toBe('ready');
 });
 
+it('keeps listing a sent note after its card is deleted from the app', async () => {
+  const world = await setup();
+  await world.cards.remove(world.card.id, 1);
+  expect(await stateOf(world)).toMatchObject({
+    noteId: world.note.id,
+    state: 'up-to-date',
+    reason: 'Deleted from the app; the note in Anki is unchanged.',
+  });
+  await expect(world.updates.prepare(world.card.id)).rejects.toThrow();
+});
+
 it('updates the note in place, leaving the tag alone', async () => {
   const world = await setup();
   // The user removes the tag in Anki.

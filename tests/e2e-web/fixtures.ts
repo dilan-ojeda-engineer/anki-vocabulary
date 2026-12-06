@@ -6,7 +6,14 @@ import { startLocalWebServer } from '../../src/server/local-server';
 import { CredentialStore } from '../../src/server/credential-store';
 import { SpeechSettingsService } from '../../src/server/speech-settings';
 import { SpeechFailure } from '../../src/server/audio-cache';
-import { fakeAnki, wave } from '../helpers/fake-anki';
+import {
+  addNoteType,
+  fakeAnki,
+  wave,
+  wordSentenceType,
+} from '../helpers/fake-anki';
+import { noteTypeServices } from '../helpers/api-server';
+import { wordSentenceFields } from '../helpers/mapped-fixtures';
 
 /** Controls for the fakes behind one disposable local web server. */
 export type FakeWorld = {
@@ -22,12 +29,35 @@ const plainProtection = {
   decrypt: (bytes: Uint8Array) => bytes,
 };
 
-export const test = base.extend<{ world: FakeWorld }>({
+/** Adds Word + sentence to the fake Anki and saves its structure, as Note types would. */
+async function mapWordSentence(
+  anki: ReturnType<typeof fakeAnki>['client'],
+  state: FakeWorld['anki'],
+  dataDirectory: string,
+) {
+  const noteTypeId = addNoteType(state, wordSentenceType);
+  const services = noteTypeServices(anki, dataDirectory);
+  const [noteType] = (await services.noteTypes.list()).noteTypes;
+  await services.mappings.save({
+    noteTypeId,
+    fingerprint: noteType!.fingerprint,
+    fields: wordSentenceFields,
+  });
+}
+
+export const test = base.extend<{
+  world: FakeWorld;
+  /** Start with Word + sentence in Anki and its structure saved, ready to import cards. */
+  wordSentence: boolean;
+}>({
+  wordSentence: [false, { option: true }],
   // Automatic, so every test gets a fresh server even when it never touches the fakes.
   world: [
-    async ({ page }, use) => {
+    async ({ page, wordSentence }, use) => {
       const directory = await mkdtemp(join(tmpdir(), 'av040-web-'));
       const { client, state } = fakeAnki();
+      if (wordSentence)
+        await mapWordSentence(client, state, join(directory, 'data'));
       const world: FakeWorld = {
         anki: state,
         speech: { calls: 0, failNext: 0, delayMs: 0 },

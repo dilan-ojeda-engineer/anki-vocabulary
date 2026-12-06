@@ -44,7 +44,7 @@ export function MappedCardPreview({
 
   return (
     <div className="mapped-preview">
-      <h3>Card preview</h3>
+      <h4>Template preview</h4>
       <div className="review-actions">
         <label>
           Card template

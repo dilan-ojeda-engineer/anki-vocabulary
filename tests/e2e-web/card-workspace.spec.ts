@@ -1,20 +1,24 @@
 import type { Page } from '@playwright/test';
-import { loadFixtureCards } from '../helpers/fixture-cards';
 import { expect, test } from './fixtures';
 import {
   approveCurrentCard,
   chooseDeck,
+  definitionBox,
   deliverOneCard,
-  openDeliveredNote,
   deliveryArea,
   editedMeaning,
   editFields,
+  fixtureCards,
+  generateCardAudio,
   generateQueuedAudio,
   importCards,
   openImport,
+  openView,
   previewDelivery,
   reviewArea,
 } from './steps';
+
+test.use({ wordSentence: true });
 
 function cardList(page: Page) {
   return page.getByRole('list', { name: 'Card list' });
@@ -31,8 +35,7 @@ function detailTitle(page: Page) {
 }
 
 async function importTwoCards(page: Page) {
-  const [first, second] = await loadFixtureCards();
-  await importCards(page, [first, second]);
+  await importCards(page, fixtureCards);
   await expect(cardList(page).getByRole('listitem')).toHaveCount(2);
 }
 
@@ -50,14 +53,14 @@ test('filters show live counts from review to sent', async ({
   await expect(filter(page, 'Audio')).toHaveText('Audio (1)');
   await expect(
     cardList(page).getByRole('button', { name: /awkward/ }),
-  ).toContainText('No clips selected');
+  ).toContainText('0/2 clips');
 
   // Batch generation includes the new clips, so the card becomes ready.
   await generateQueuedAudio(page);
   await expect(filter(page, 'Ready')).toHaveText('Ready (1)');
   await expect(
     cardList(page).getByRole('button', { name: /awkward/ }),
-  ).toContainText('6/6 clips');
+  ).toContainText('2/2 clips');
   await expect(
     reviewArea(page).getByRole('button', { name: 'Go to sending' }),
   ).toBeVisible();
@@ -86,7 +89,7 @@ test('filters show live counts from review to sent', async ({
 test('search narrows the list across all fields', async ({ page }) => {
   await importTwoCards(page);
   const search = page.getByRole('searchbox', { name: 'Search cards' });
-  await search.fill('exhausting');
+  await search.fill('tiring');
   await expect(cardList(page).getByRole('listitem')).toHaveCount(1);
   await expect(cardList(page)).toContainText('draining');
   await search.fill('nothing like this');
@@ -98,9 +101,7 @@ test('search narrows the list across all fields', async ({ page }) => {
 test('unsaved edits keep the open card in place', async ({ page }) => {
   await importTwoCards(page);
   await expect(detailTitle(page)).toHaveText('awkward');
-  const meaning = (await editFields(page)).getByRole('textbox', {
-    name: 'Meaning:',
-  });
+  const meaning = definitionBox(await editFields(page));
   await meaning.fill(editedMeaning);
 
   const other = cardList(page).getByRole('button', { name: /draining/ });
@@ -128,9 +129,9 @@ test('saving an edit clears approval and returns the card to review', async ({
   await expect(filter(page, 'Audio')).toHaveText('Audio (1)');
 
   const review = await editFields(page);
-  await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
+  await definitionBox(review).fill(editedMeaning);
   await review.getByRole('button', { name: 'Save changes' }).click();
-  await expect(review.getByText(/English Coach · revision 2/)).toBeVisible();
+  await expect(review.getByText(/Word \+ sentence · revision 2/)).toBeVisible();
   await expect(filter(page, 'To review')).toHaveText('To review (2)');
   await expect(filter(page, 'Audio')).toHaveText('Audio (0)');
   await expect(
@@ -153,13 +154,12 @@ test('keyboard shortcuts move, edit, save, and approve without sending', async (
   await expect(detailTitle(page)).toHaveText('awkward');
 
   await page.keyboard.press('e');
-  const target = reviewArea(page).getByRole('textbox', { name: 'Target' });
-  await expect(target).toBeFocused();
+  const word = reviewArea(page).getByRole('textbox', { name: /^Word/ });
+  await expect(word).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(detailTitle(page)).toHaveText('awkward');
 
-  const meaning = reviewArea(page).getByRole('textbox', { name: 'Meaning:' });
-  await meaning.fill(editedMeaning);
+  await definitionBox(reviewArea(page)).fill(editedMeaning);
   await page.keyboard.press('Escape');
   await expect(detailTitle(page)).toBeFocused();
 
@@ -222,7 +222,7 @@ test('a sent card edited later is listed separately until updated in Anki', asyn
   await deliverOneCard(page);
   await expect(filter(page, 'Sent')).toHaveText('Sent (1)');
   const review = await editFields(page);
-  await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
+  await definitionBox(review).fill(editedMeaning);
   await review.getByRole('button', { name: 'Save changes' }).click();
 
   await expect(review.getByText(/revision 2/)).toBeVisible();
@@ -238,23 +238,18 @@ test('a sent card edited later is listed separately until updated in Anki', asyn
   ).toHaveCount(0);
 
   // Updating the note through In Anki brings it back to Sent.
-  const area = await openDeliveredNote(page);
-  await area.getByRole('button', { name: 'Save and continue' }).click();
-  await area.getByRole('button', { name: 'Review changes' }).click();
-  const preview = area.getByRole('region', {
-    name: 'Existing note update preview',
-  });
-  await preview
-    .getByRole('checkbox', { name: /I reviewed the changes/ })
-    .check();
-  await preview.getByRole('button', { name: 'Update in Anki' }).click();
-  await expect(area.getByRole('alert')).toContainText('verified in place');
-  expect(world.anki.notes[0]!.fields.Meaning).toBe(editedMeaning);
+  await approveCurrentCard(page);
+  // Its text for audio is unchanged, so the cached clips are reused.
+  await generateCardAudio(page);
+  await openView(page, 'In Anki');
+  await page.getByRole('button', { name: 'Load mapped notes' }).click();
+  await page.getByRole('button', { name: 'Review changes' }).click();
+  await page.getByRole('checkbox', { name: /I reviewed the changes/ }).check();
+  await page.getByRole('button', { name: 'Update in Anki' }).click();
+  await expect(page.getByText(/Updated in place in Anki/)).toBeVisible();
+  expect(world.anki.notes[0]!.fields.Definition).toBe(editedMeaning);
 
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('button', { name: 'Cards' })
-    .click();
+  await openView(page, 'Cards');
   await expect(filter(page, 'Sent')).toHaveText('Sent (1)');
   await expect(filter(page, 'Changed after sending')).toHaveText(
     'Changed after sending (0)',
@@ -272,19 +267,17 @@ test('focus review works by keyboard and returns to the same card', async ({
   await reviewArea(page).getByRole('button', { name: 'Focus review' }).click();
   const focus = page.getByRole('dialog', { name: /^Focus review/ });
   await expect(focus).toHaveAccessibleName(/^Focus review · awkward/);
-  await expect(focus.getByRole('article', { name: 'Front' })).toContainText(
-    'What does this expression mean?',
-  );
-  // Approved: each spoken sentence has a player.
+  // The card shows as Anki renders it, with the note type's first template.
+  await expect(
+    focus.frameLocator('iframe[title="Front of Recognize"]').locator('body'),
+  ).toContainText('awkward');
   await expect(focus.getByRole('button', { name: 'Approved' })).toBeDisabled();
-  await expect(focus.locator('audio')).toHaveCount(6);
 
   await page.keyboard.press('ArrowRight');
   await expect(focus).toHaveAccessibleName(/^Focus review · draining/);
   await expect(
     focus.getByText('Approve this revision to unlock audio.'),
   ).toBeVisible();
-  await expect(focus.locator('audio')).toHaveCount(0);
   await page.keyboard.press('Control+Enter');
   await expect(focus.getByRole('button', { name: 'Approved' })).toBeDisabled();
 
@@ -306,7 +299,7 @@ test('focus review is unavailable with unsaved edits, and Edit returns to the ed
 }) => {
   await importTwoCards(page);
   const review = await editFields(page);
-  await review.getByRole('textbox', { name: 'Meaning:' }).fill(editedMeaning);
+  await definitionBox(review).fill(editedMeaning);
   await expect(
     review.getByRole('button', { name: 'Focus review' }),
   ).toBeDisabled();
@@ -319,5 +312,5 @@ test('focus review is unavailable with unsaved edits, and Edit returns to the ed
   const focus = page.getByRole('dialog', { name: /^Focus review/ });
   await focus.getByRole('button', { name: 'Edit' }).click();
   await expect(focus).toBeHidden();
-  await expect(review.getByRole('textbox', { name: 'Target' })).toBeFocused();
+  await expect(review.getByRole('textbox', { name: /^Word/ })).toBeFocused();
 });

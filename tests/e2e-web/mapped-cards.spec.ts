@@ -35,11 +35,12 @@ test('imports mapped cards from JSON, edits and approves them outside the browse
     ),
   ).toBeVisible();
   await dialog.getByRole('button', { name: 'Save selected cards' }).click();
-  await expect(page.getByText('Saved 2 mapped card(s).')).toBeVisible();
+  await expect(page.getByText('Saved 2 card(s).')).toBeVisible();
 
-  const list = page.getByRole('list', { name: 'Mapped card list' });
+  const list = page.getByRole('list', { name: 'Card list' });
   await expect(list.getByRole('button')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'resilient' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit fields' }).click();
   const sentence = page.getByRole('textbox', { name: /^Sentence/ });
   await expect(sentence).toHaveValue(
     'She stayed resilient.\nTowns can be resilient.',
@@ -49,16 +50,15 @@ test('imports mapped cards from JSON, edits and approves them outside the browse
   await page
     .getByRole('textbox', { name: /^Definition/ })
     .fill('able to recover');
-  await expect(list.getByRole('button', { name: /thrive/ })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await expect(list.getByRole('button', { name: /thrive/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('revision 2')).toBeVisible();
+  await expect(page.getByText(/· revision 2/)).toBeVisible();
   await page.getByRole('button', { name: 'Approve this revision' }).click();
-  await expect(page.getByText('Approved revision 2')).toBeVisible();
+  await expect(
+    page.getByText('Approved for this exact revision.'),
+  ).toBeVisible();
   await expect(list.getByRole('button', { name: /resilient/ })).toContainText(
-    'Approved',
+    'Audio',
   );
 
   await page
@@ -69,10 +69,13 @@ test('imports mapped cards from JSON, edits and approves them outside the browse
   await expect(back.locator('body')).toContainText('resilient');
 
   // A required field emptied in an edit blocks approval with the reason.
+  await page.getByRole('button', { name: 'Edit fields' }).click();
   await page.getByRole('textbox', { name: /^Definition/ }).fill('');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(
-    page.getByText('Definition is required but empty.'),
+    page
+      .getByRole('region', { name: 'Card detail' })
+      .getByText('Definition is required but empty.'),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Approve this revision' }),
@@ -105,7 +108,9 @@ test('after a structure review, cards move to the newest structure with approval
   await dialog.getByRole('button', { name: 'Preview import' }).click();
   await dialog.getByRole('button', { name: 'Save selected cards' }).click();
   await page.getByRole('button', { name: 'Approve this revision' }).click();
-  await expect(page.getByText('Approved revision 1')).toBeVisible();
+  await expect(
+    page.getByText('Approved for this exact revision.'),
+  ).toBeVisible();
 
   const model = world.anki.models[0]!;
   model.fields = [...(model.fields as object[]), { name: 'Picture' }];
@@ -118,7 +123,6 @@ test('after a structure review, cards move to the newest structure with approval
   await expect(page.getByText('Structure saved in the app.')).toBeVisible();
 
   await openView(page, 'Cards');
-  await page.getByRole('button', { name: 'Mapped note type cards' }).click();
   await expect(
     page.getByText(/uses an older structure of Word \+ sentence/),
   ).toBeVisible();
@@ -128,9 +132,11 @@ test('after a structure review, cards move to the newest structure with approval
   await page
     .getByRole('button', { name: 'Move cards to the newest structure' })
     .click();
+  // The card reopens on the newest structure, with approval cleared.
   await expect(
-    page.getByText('Cards moved to the newest structure.'),
-  ).toBeVisible();
+    page.getByText(/uses an older structure of Word \+ sentence/),
+  ).toHaveCount(0);
   await expect(page.getByText('Needs approval')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit fields' }).click();
   await expect(page.getByRole('textbox', { name: /^Picture/ })).toHaveValue('');
 });

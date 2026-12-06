@@ -238,3 +238,70 @@ it('serves audio actions and playback over HTTP with speech errors as messages',
       'Available free allowance could not cover this request. No paid fallback was used.',
   });
 });
+
+it('generates one chosen clip, and replaces a finished clip while keeping the old one to compare', async () => {
+  const world = await setup();
+  // Generate this item: only the listed clip.
+  const one = { ...world.ref, mode: 'explicit' as const, placementIds: ['2'] };
+  const preflight = await world.audio.prepare(world.card.id, one);
+  expect(preflight.clipCount).toBe(1);
+  // A preflight covers only the request it was made for.
+  await expect(
+    world.audio.generate(world.card.id, {
+      ...world.ref,
+      preflightId: preflight.id,
+    }),
+  ).rejects.toThrow('Audio preview expired');
+  const prepared = await world.audio.prepare(world.card.id, one);
+  const review = await world.audio.generate(world.card.id, {
+    ...one,
+    preflightId: prepared.id,
+  });
+  expect(review.items.map((item) => item.state)).toEqual([
+    'missing',
+    'complete',
+  ]);
+  const first = review.items[1]!.artifactKey;
+  expect(review.items[1]!.previousKey).toBeNull();
+
+  // Generate replacement: a fresh rendition, always counted, old clip kept.
+  const replace = {
+    ...world.ref,
+    mode: 'replacement' as const,
+    placementIds: ['2'],
+  };
+  await expect(
+    world.audio.prepare(world.card.id, { ...replace, placementIds: ['0'] }),
+  ).rejects.toThrow('Only one finished clip can be replaced.');
+  const fresh = await world.audio.prepare(world.card.id, replace);
+  expect(fresh).toMatchObject({ clipCount: 1, uncachedCharacters: 45 });
+  const replaced = await world.audio.generate(world.card.id, {
+    ...replace,
+    preflightId: fresh.id,
+  });
+  const item = replaced.items[1]!;
+  expect(item.state).toBe('complete');
+  expect(item.artifactKey).not.toBe(first);
+  expect(item.previousKey).toBe(first);
+  expect(item.previousText).toBe(
+    'She stayed resilient.\nTowns can be resilient.',
+  );
+  // A failed replacement keeps the current clip instead of replacing it.
+  const again = await world.audio.prepare(world.card.id, replace);
+  world.speech.failNext = new SpeechFailure('quota');
+  await expect(
+    world.audio.generate(world.card.id, { ...replace, preflightId: again.id }),
+  ).rejects.toThrow('the current clip is kept');
+  const kept = (await world.audio.review(world.card.id, world.ref)).items[1]!;
+  expect(kept).toMatchObject({
+    state: 'complete',
+    artifactKey: item.artifactKey,
+  });
+  await expect(
+    world.audio.prepare(world.card.id, {
+      ...world.ref,
+      mode: 'explicit',
+      placementIds: ['7'],
+    }),
+  ).rejects.toThrow('Invalid audio placement.');
+});

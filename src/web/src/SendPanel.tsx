@@ -1,13 +1,80 @@
-import type { DeliveryPreview } from '../../shared/delivery';
-import { DeliveryItems } from './DeliveryItems';
+import type {
+  MappedDeliveryItem,
+  MappedDeliveryPreview,
+} from '../../shared/mapped-delivery';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Delivery } from './useDelivery';
 
+const intentLabels: Record<MappedDeliveryItem['intent'], string> = {
+  create: 'New note',
+  reconcile: 'Record the note found in Anki',
+  unchanged: 'Already in Anki',
+  omit: 'Not sent',
+};
+
+/** Delivery items or receipts: card, revision, what happens, and the outcome. */
+function DeliveryRows({ items }: { items: readonly MappedDeliveryItem[] }) {
+  return (
+    <ul className="delivery-items">
+      {items.map((item) => (
+        <li key={item.cardId}>
+          <strong>{item.label}</strong> · {item.noteTypeName} · revision{' '}
+          {item.revision} · {intentLabels[item.intent]}
+          {item.audioCount ? ` · ${item.audioCount} clip(s)` : ''}
+          {item.noteId ? ` · Anki note ${item.noteId}` : ''}
+          {item.reason ? (
+            <span
+              className={`card-meta ${item.state === 'blocked' || item.state === 'failed' ? 'issue' : ''}`}
+            >
+              {' '}
+              {item.reason}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Why Confirm send is unavailable. */
-function sendReason(preview: DeliveryPreview, reviewed: boolean) {
-  if (!preview.items.some((item) => item.intent !== 'omit'))
+function sendReason(preview: MappedDeliveryPreview, reviewed: boolean) {
+  if (
+    !preview.items.some(
+      (item) => item.intent === 'create' || item.intent === 'reconcile',
+    )
+  )
     return 'Nothing in this preview can be sent.';
   return reviewed ? null : 'Confirm that you reviewed the cards and audio.';
+}
+
+/** Where the cards go and what the app adds, before anything is sent. */
+function Destination({ preview }: { preview: MappedDeliveryPreview }) {
+  return (
+    <dl className="send-summary">
+      <dt>Anki profile and deck</dt>
+      <dd>
+        {preview.profile} · {preview.deckName}
+      </dd>
+      {preview.noteTypes.map((noteType) => (
+        <div key={noteType.name}>
+          <dt>Note type</dt>
+          <dd>
+            {noteType.name}: up to {noteType.templates.length} card(s) per note
+            ({noteType.templates.join(', ')}). Anki makes a card only when its
+            front has content.
+          </dd>
+        </div>
+      ))}
+      <dt>Tags added</dt>
+      <dd>
+        <code>anki-vocabulary</code> and <code>av-source::</code> followed by
+        the card’s ID. The av-source tag lets the app find the note again if
+        Anki’s reply is lost.
+      </dd>
+      <dt>Not changed</dt>
+      <dd>Your note types, their templates, and your other notes.</dd>
+    </dl>
+  );
 }
 
 /** Send confirmation, last result, and saved receipts. Opened from the batch bar. */
@@ -28,13 +95,9 @@ export function SendPanel({ delivery }: { delivery: Delivery }) {
           role="region"
           aria-label="Anki delivery preview"
         >
-          <h3>Confirm destination and items</h3>
-          <p>
-            Profile: {preview.profile} · Deck: {preview.deckName} · ID:{' '}
-            {preview.deckId}
-          </p>
-          <p>Note type: {preview.noteType}</p>
-          <DeliveryItems items={preview.items} />
+          <h3>Confirm destination and cards</h3>
+          <Destination preview={preview} />
+          <DeliveryRows items={preview.items} />
           <label>
             <input
               type="checkbox"
@@ -75,13 +138,13 @@ export function SendPanel({ delivery }: { delivery: Delivery }) {
       {delivery.outcome.length ? (
         <div>
           <h3>Last delivery result</h3>
-          <DeliveryItems items={delivery.outcome} />
+          <DeliveryRows items={delivery.outcome} />
         </div>
       ) : null}
       <details>
         <summary>Saved delivery receipts ({delivery.receipts.length})</summary>
         {delivery.receipts.length ? (
-          <DeliveryItems items={delivery.receipts} />
+          <DeliveryRows items={delivery.receipts} />
         ) : (
           <p>No saved delivery intent yet.</p>
         )}

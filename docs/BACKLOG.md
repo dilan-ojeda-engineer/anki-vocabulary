@@ -4,7 +4,7 @@
 
 **Date:** November 22, 2026
 
-**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions were accepted by the owner on December 4, 2026; AV-051 through AV-058 were implemented for review on November 22, 2026, and on December 4, 2026 the owner marked them replaced by AV-059 to AV-064. On November 22, 2026 the owner clarified the AV-039 requirements; the rework is AV-059 to AV-064. AV-059 (SQLite storage) and AV-060 (structure validation) were accepted by the owner on December 4, 2026; The AV-039 branch work (AV-050 to AV-060) was merged to `main` on December 4, 2026, at the owner's request; AV-061 (import by note type) was accepted by the owner and merged to `main` on December 5, 2026; AV-062 to AV-065 are not started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
+**Status:** AV-028 through AV-036, the first local-web implementation sequence, were accepted by the owner on November 15, 2026. AV-037, the first of the deferred local-web follow-ups, was accepted on November 21, 2026; AV-038 was discarded by the owner on November 22, 2026, without being started, and AV-039 remains deferred. On November 22, 2026 AV-039 was broken into AV-050 through AV-058; AV-050's decisions were accepted by the owner on December 4, 2026; AV-051 through AV-058 were implemented for review on November 22, 2026, and on December 4, 2026 the owner marked them replaced by AV-059 to AV-064. On November 22, 2026 the owner clarified the AV-039 requirements; the rework is AV-059 to AV-064. AV-059 (SQLite storage) and AV-060 (structure validation) were accepted by the owner on December 4, 2026; The AV-039 branch work (AV-050 to AV-060) was merged to `main` on December 4, 2026, at the owner's request; AV-061 (import by note type) was accepted by the owner and merged to `main` on December 5, 2026; AV-062 was implemented for review on December 5, 2026; AV-063 to AV-066 are not started. AV-040 through AV-049, the Option B UI redesign, were accepted on November 16, 2026. AV-001 through AV-027 remain historical Electron-first records and must not be started automatically. Listing a task does not assign it or authorize work; the user selects each task explicitly.
 
 The owner accepted the [local web direction and initial requirements](LOCAL_WEB_PLAN.md) on November 2, 2026. The current backlog divides that workflow into small reviewable outcomes. It preserves the old IDs instead of reusing AV-006 through AV-027, so commits and evidence remain unambiguous.
 
@@ -213,10 +213,11 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch.
 | AV-059 | Move all app data into one SQLite database, and add **Clear sent cards** | P2 / storage | Done; accepted by the owner and merged to `main` on December 4, 2026. Schema draft 1 approved November 22, 2026; implemented November 23, 2026 for English Coach cards, audio, delivery, updates, and preferences (mapped stores move in AV-060); fake Anki and fake speech only | Unassigned / Unassigned | AV-058 |
 | AV-060 | Structure validation per note type: **Required** and **Needs audio** per field, replacing the DEC-030 roles | P2 / note types | Done; accepted by the owner and merged to `main` on December 4, 2026. Implemented November 23, 2026 on `feat/AV-060-structure-validation` (DEC-031), with the note-type stores moved into the database; fake Anki and fake speech only | Unassigned / Unassigned | AV-059 |
 | AV-061 | Import cards by note type, with note types that can't be used shown disabled and cards checked against the structure | P2 / import | Done; accepted by the owner and merged to `main` on December 5, 2026. Implemented December 4, 2026 on `feat/AV-061-import-by-note-type`; fake Anki and fake speech only | Unassigned / Unassigned | AV-060 |
-| AV-062 | One **Cards** page for every note type: the current English Coach **Cards** page, made to show each card's fields from its note type's structure. It keeps that page's whole workflow for every card: the filters, the Audio panel (**Generate all missing**, **Include all clips**, **Clear**, **Generate replacement** with the previous clip to compare), clip progress in the list, and the card preview. The **English Coach cards** / **Mapped note type cards** split and the separate mapped page go away (owner's direction, December 5, 2026) | P2 / cards | Proposed, not started; to be planned together with AV-065 | Unassigned / Unassigned | AV-060 |
+| AV-062 | One **Cards** page for every note type: the current English Coach **Cards** page, made to show each card's fields from its note type's structure. It keeps that page's whole workflow for every card: the filters, the Audio panel (**Generate all missing**, **Include all clips**, **Clear**, **Generate replacement** with the previous clip to compare), clip progress in the list, and the card preview. Each card can be removed from the app with **Delete card**, after a confirmation; nothing changes in Anki. The **English Coach cards** / **Mapped note type cards** split and the separate mapped page go away (owner's direction, December 5, 2026) | P2 / cards | Implemented for review on branch `feat/AV-062-one-cards-page`, December 5, 2026 (see AV-062 evidence). Plan approved December 5, 2026 ([CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md)); on December 6, 2026 the owner had AV-062 merged to `main` on its own, with a new branch for each later task | Unassigned / Unassigned | AV-060 |
 | AV-063 | A duplicate first field updates the existing Anki note in place, replacing the `av-source` tag identity | P2 / delivery | Proposed, not started | Unassigned / Unassigned | AV-059, AV-060 |
 | AV-064 | Real-Anki acceptance of the reworked flow on the disposable profile | P2 / acceptance gate | Proposed, not started | Unassigned / Unassigned | AV-059 to AV-063 |
-| AV-065 | Remove the built-in English Coach note type and profile from the app, with its cards and their history in the app; English Coach goes into a note type the owner makes ([DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)). Nothing is deleted in Anki | P2 / note types | Proposed December 4, 2026 by the owner's decision, not started; scope and split to be agreed | Unassigned / Unassigned | AV-061 |
+| AV-065 | Delete English Coach from the app completely: its profile, card text format, Anki template code (including the code that creates note types), and its cards and their history in the app. There is no replacement; the app shows only the note types that are in Anki (owner, December 5, 2026; [DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)). Nothing is deleted in Anki. Plan: [CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md) | P2 / note types | Proposed December 4, 2026 by the owner's decision, not started; scope and split to be agreed | Unassigned / Unassigned | AV-061 |
+| AV-066 | One **In Anki** page for every note type: the current **Update existing Anki notes** steps (load, prepare audio, compare your changes, update in Anki), made to work for every note type with a saved structure. **Mapped note types** and **Load mapped notes** go away (owner, December 5, 2026). Plan: [CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md) | P2 / In Anki | Proposed, not started | Unassigned / Unassigned | AV-062 |
 
 **AV-059 schema decisions so far** (details in [DATABASE.md](DATABASE.md)):
 - **One database, no app data files.** The audio is stored in the database. Speech keys stay Windows-encrypted outside it, one per account.
@@ -290,6 +291,50 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch.
     - A preview answer that arrives after the text changed is no longer shown or saved.
     - Card and row splitting moved to `delimited-text.ts`, shared by both importers without depending on the English Coach module, with one message for a row with the wrong number of columns.
 - **Not run:** real Anki sending, real speech, the Electron tests, the read-failure path with **Reload note types** in a browser, a CSV or TSV import in the browser, and a human review.
+
+**AV-062 evidence** (December 5, 2026, branch `feat/AV-062-one-cards-page`). Not yet reviewed or accepted by the owner.
+
+- **Built:**
+  - **Cards** is one page for the cards of every note type. The **English Coach cards** / **Mapped note type cards** buttons and the separate mapped page are gone. The page keeps the whole English Coach workflow, now on note-type cards (`/api/mapped-cards`):
+    - **Search cards** (field text and the note type's name), the filters **All / To review / Audio / Ready / Sent / Changed after sending**, and each card's stage, note type, and clip bar.
+    - Header: **Previous** / **Next**, **Edit fields**, **Focus review**, **Approve this revision**, and new **Delete card**.
+    - **Copy card text** (`Field: value`), the template preview, and **Move cards to the newest structure**.
+    - The **Audio** panel: **Generate all missing**, **Include all clips**, **Clear**, per-clip **Generate this item** / **Retry this item** / **Generate replacement** with the previous clip to compare. The batch bar and **Send ready cards** work as before.
+  - **Delete card** asks for confirmation, then removes the card from the app: its fields, approval, and clips, plus audio files no other clip uses. Delivery receipts are kept, so a sent note is never sent twice. A stale revision is refused. Nothing changes in Anki.
+  - Audio modes on the server: missing, explicit, and replacement. A replacement asks for a fresh rendition and keeps the previous clip (`mapped-audio-records.ts`).
+  - **Focus review** shows the Front and Back rendered from the note type's templates; without Anki it lists the fields.
+  - **+ Import cards › Note type** no longer offers **English Coach (built in)**.
+  - The card detail is split into `CardDetail`, `CardEditor`, `CardHeader`, `CardDetailParts`, `CardPreviewColumn`, and `cardEditorHooks`; the audio panel into `CardAudio` and `CardAudioParts`. Removed: `CardsModeSwitch`, `MappedCardWorkspace`, `MappedCardList`, `MappedCardDetail`, `MappedAudioSection`, `MappedSendPanel`, `useMappedDelivery`, `focusCard`, and unused English Coach send/plan functions in `api.ts`.
+  - A sent card is now recognised from its receipt whatever the receipt's intent. Before, saved receipts never counted as sent.
+  - User manual 1.8: the intro, sections 2, 3, 5, 6–12 (new 7a **Delete a card**), 18–20, 22, and a single section 26, **Cards for your note types**, which replaces sections 26–28. [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md) updated.
+- **Checks run:**
+  - `npm run check` passed: 277 unit tests (delete, audio modes and a failed replacement, In Anki after a delete, card stages for note-type cards, card text round-trip), function coverage 96.6%.
+  - `npm run test:e2e:web`: 40 passed, 5 skipped. The specs that drove the English Coach **Cards** page now use the fake `Word + sentence` note type; the mapped specs got the new labels. No new browser tests (owner's instruction). The five skipped tests are the English Coach **In Anki** tests (`test.fixme`); AV-066 rewrites them.
+  - Sandbox (`dev:web:sandbox`, disposable data, no speech key; it read the running Anki's note types, and nothing was sent to Anki):
+    - imported two cards for `AV058 Word + sentence`;
+    - searched by note type, edited and saved (revision 2), and approved;
+    - **Focus review** with → and Ctrl+Enter;
+    - the **Audio** panel showed 0/2 clips and the missing-key warning;
+    - **Delete card** with its confirmation.
+    - No console errors. In the built-in browser pane the template preview frames stayed blank because the pane blocks them; the preview endpoint answered 200.
+  - A cleanup pass: dead code and CSS removed, one pending audio batch state, clips ticked at once for every selection change, header values computed once.
+  - An independent AI code review (verdict: ready with fixes). Applied:
+    - **In Anki** stopped loading note-type notes once a sent card was deleted. Such a note is now listed as _Deleted from the app; the note in Anki is unchanged._ New unit test.
+    - A failed **Generate replacement** replaced the finished clip with a failed one. Now the current clip is kept and the failure is reported. Unit test extended.
+    - Clip ticks that failed to save now go back to the saved ones.
+    - **Focus review** disables **Approve this revision** for a card on an older structure.
+    - A conflict on **Delete card** no longer mentions unsaved edits.
+  - Review items left open:
+    - After **Delete card**, the first card in the list opens, not the next one.
+    - The delete confirmation doesn't move focus into itself.
+    - **Generate all missing clips** in the batch bar sends each card's cached clip list, so one stale card can fail the whole plan.
+    - The previous clip isn't labelled with its revision.
+- **Known limits:**
+  - Import, approval, the template preview, and audio review need Anki running.
+  - English Coach cards stay in the database, hidden, until AV-065.
+  - **In Anki** is unchanged until AV-066.
+  - After a move, delete, or save, the success message isn't shown, because the card detail is rebuilt from the saved card.
+- **Not run:** real speech, real Anki sending (AV-064), the Electron tests, and a human review.
 
 ## Proposed UI redesign (Option B)
 

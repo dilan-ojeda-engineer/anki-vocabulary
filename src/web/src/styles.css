@@ -957,41 +957,8 @@ h3 {
   margin-right: auto;
 }
 
-.focus-card {
-  display: grid;
-  gap: var(--space-4);
-  margin: var(--space-5) 0;
-}
-
 .focus-actions {
   justify-content: center;
-}
-
-.focus-side {
-  padding: 32px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-surface);
-  font-size: 1.1rem;
-  line-height: 1.6;
-}
-
-.focus-side h3 {
-  margin: var(--space-4) 0 var(--space-1);
-  font-size: 1rem;
-}
-
-.focus-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-}
-
-.focus-line audio {
-  height: 32px;
 }
 
 /* Import panel: a modal over the workspace. */
@@ -1328,45 +1295,26 @@ button.inverse:not(:disabled) {
   color: var(--color-warning-text);
 }
 
-/* Holds the English Coach workspace so it keeps its full height. */
-.mode-frame:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-}
-
-.cards-mode {
-  margin-bottom: var(--space-3);
-}
-
-.mapped-fields {
+/* The card's fields and values in the preview column. */
+.field-values {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-3);
-  margin: var(--space-4) 0 var(--space-3);
-}
-
-.mapped-fields .wide {
-  grid-column: 1 / -1;
-}
-
-.mapped-clips {
+  grid-template-columns: minmax(100px, max-content) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.mapped-clip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
+.field-values > div {
+  display: contents;
 }
 
-.mapped-clip-what {
-  flex: 1 1 260px;
-  min-width: 0;
+.field-values dt {
+  font-weight: 600;
+}
+
+.field-values dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .send-summary {

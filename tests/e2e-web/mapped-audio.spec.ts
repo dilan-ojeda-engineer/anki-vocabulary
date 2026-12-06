@@ -18,25 +18,22 @@ test('generates one clip per field that needs audio after a confirmed summary', 
   await expect(clips.getByRole('listitem').first()).toContainText(
     'Word → Word audio',
   );
-  await page
-    .getByRole('button', { name: 'Generate 2 missing clip(s)' })
-    .click();
-  await expect(page.getByText(/Generate 2 clip\(s\) with Sarah/)).toBeVisible();
+  await page.getByRole('button', { name: 'Generate all missing' }).click();
+  await expect(page.getByText('2 clips · voice Sarah')).toBeVisible();
   expect(world.speech.calls).toBe(0);
   await page.getByRole('button', { name: 'Confirm generation' }).click();
-  await expect(clips.getByText('Ready')).toHaveCount(2);
+  await expect(clips.getByText(/^complete ·/)).toHaveCount(2);
   expect(world.speech.calls).toBe(2);
 
   await clips
     .getByRole('listitem')
     .nth(1)
-    .getByRole('checkbox', { name: 'Include' })
+    .getByRole('checkbox', { name: /^Sentence/ })
     .uncheck();
   await expect(
     clips.getByRole('listitem').nth(1).getByRole('checkbox'),
   ).not.toBeChecked();
   await page.reload();
-  await page.getByRole('button', { name: 'Mapped note type cards' }).click();
   await expect(
     page
       .getByRole('list', { name: 'Audio clips' })
