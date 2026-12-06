@@ -356,7 +356,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch.
   - English Coach-era audio files that no clip referenced stay in `app.db`.
 - **Not run:** the migration on the owner's real data, real Anki sending, real speech, the Electron tests, and a human review.
 
-**AV-064 evidence** (December 6, 2026, branch `test/AV-064-real-anki-acceptance`, not committed). Not yet reviewed or accepted by the owner.
+**AV-064 evidence** (December 6, 2026, branch `test/AV-064-real-anki-acceptance`, committed as `a3b03ef`). Not yet reviewed or accepted by the owner.
 
 - **Setup:**
   - The real local web app (`.tools/av064-server.ts`, git-ignored) ran against the disposable Anki collection (`.tools/anki-av004`, User 1, Anki 26.09.3), with **fake speech** and its own data folder. Before starting, it checked that the only Anki running was the disposable one.
