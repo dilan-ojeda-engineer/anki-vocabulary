@@ -49,7 +49,7 @@
 ~~All of the work below goes on one branch from `main`, merged only when everything is done.~~ Changed by the owner on December 6, 2026: AV-062 was merged to `main` on its own, and each later task gets its own branch from `main`.
 
 1. **AV-062:** the **Cards** page works for any note type structure and replaces the mapped page.
-2. **AV-066 (new):** the **In Anki** page works for any note type structure and replaces **Mapped note types**.
+2. ~~**AV-066 (new):** the **In Anki** page works for any note type structure and replaces **Mapped note types**.~~ Deferred by the owner on December 6, 2026: notes already sent to Anki aren't updated for now, and **In Anki** stays as it is. The next tasks are AV-065, then AV-063 and AV-064, each started on the owner's approval.
 3. **AV-065:** delete English Coach from the app (section 1).
 4. After that: **AV-063** (a duplicate first field updates the existing note in place), then **AV-064** (real-Anki check of the whole flow).
 
@@ -57,5 +57,5 @@
 
 1. ~~Removing your English Coach cards at the end of the branch~~ **Decided:** delete them, without building anything around them. You can clear them now with **Settings › Data & storage › Clear sent cards**. Any that the app can't find in Anki, and so can't clear, are deleted by AV-065 (section 1).
 2. ~~A **Note type** filter on **Cards**~~ **Decided:** use **Search cards** for now (section 2).
-3. **Approved:** **In Anki** works the same way for every note type, as new task AV-066 (section 3).
+3. **Approved:** **In Anki** works the same way for every note type, as new task AV-066 (section 3). **Deferred** on December 6, 2026 (see section 4).
 4. **Approved:** the order in section 4. ~~Everything on one branch merged at the end~~: changed on December 6, 2026 to one branch per task, each merged to `main` when done.
