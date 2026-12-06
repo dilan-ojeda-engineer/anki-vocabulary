@@ -4,8 +4,8 @@ import { DisabledReason, StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
 /**
- * Clear sent cards: deletes the app's copy of the text and audio of cards that
- * are in Anki exactly as they are here. Asks for confirmation first.
+ * Clear sent cards: removes from the app every card that is in Anki exactly as
+ * it is here, the same as Delete card on each. Asks for confirmation first.
  */
 export function ClearSentCards({
   active,
@@ -41,7 +41,7 @@ export function ClearSentCards({
       const cleared = await clearSentCards();
       setNotice({
         tone: 'success',
-        text: `Cleared ${cleared} sent card(s). Their notes and audio in Anki are unchanged.`,
+        text: `Cleared ${cleared} sent card(s) from the app. Their notes and audio in Anki are unchanged.`,
       });
       onCleared();
     } catch {
@@ -69,15 +69,15 @@ export function ClearSentCards({
       </p>
       <p className="card-meta">
         A card can be cleared when it is in Anki exactly as it is here, with no
-        update in progress. Clearing deletes the app&apos;s copy of its text and
-        audio; the note in Anki keeps everything. To change a cleared card
-        later, load its note in In Anki.
+        send or update in progress. Clearing removes it from the app, the same
+        as Delete card; the note in Anki keeps everything, and the card is never
+        sent again.
       </p>
       {confirming ? (
         <div className="confirm-panel" role="group" aria-label="Confirm clear">
           <p>
-            Delete the app&apos;s copy of {count} sent card(s)? This cannot be
-            undone here. The notes in Anki are not changed.
+            Remove {count} sent card(s) from the app? This cannot be undone
+            here. The notes in Anki are not changed.
           </p>
           <button
             type="button"

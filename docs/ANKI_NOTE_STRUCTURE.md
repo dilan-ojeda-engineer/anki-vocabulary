@@ -1,5 +1,7 @@
 # English Coach Anki note structure review
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. This review of its Anki note type is kept as a record; the app no longer creates, sends, or updates English Coach notes. The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 **Date:** November 3, 2026.
 
 **Scope:** Review of AV-034 storage fields against the agreed English Coach content structure.

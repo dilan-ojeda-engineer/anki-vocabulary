@@ -339,3 +339,100 @@ it('deletes a card from the app only, keeps a sent card’s receipt, and frees i
     'Card not found.',
   );
 });
+
+it('Clear sent cards removes only cards sent exactly as they are, over HTTP with confirmation', async () => {
+  const world = await setup();
+  const [sent, unsent] = world.refs;
+  await send(world, [sent!]);
+  const note = world.state.notes[0]!;
+  const api = await startApi({
+    mappedCards: {
+      cards: world.cards,
+      mappings: world.mappings,
+      preview: world.preview,
+      delivery: world.delivery,
+    },
+  });
+  cleanups.push(api.stop);
+
+  expect(await (await api.get('/api/mapped-cards/clear')).json()).toEqual({
+    clearable: 1,
+  });
+  // Clearing needs the confirmation and the session token.
+  expect((await api.send('/api/mapped-cards/clear', {})).status).toBe(400);
+  expect(
+    (
+      await api.send(
+        '/api/mapped-cards/clear',
+        { confirmed: true },
+        'POST',
+        false,
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    await (
+      await api.send('/api/mapped-cards/clear', { confirmed: true })
+    ).json(),
+  ).toEqual({ cleared: 1 });
+
+  // The sent card is gone from the app; the unsent one stays.
+  expect((await world.cards.read()).cards.map((card) => card.id)).toEqual([
+    unsent!.id,
+  ]);
+  // The receipt stays, so it is never sent twice; Anki is untouched.
+  expect(await world.delivery.receipts()).toMatchObject([
+    { cardId: sent!.id, noteId: note.id },
+  ]);
+  expect(world.state.notes).toEqual([note]);
+  expect(await (await api.get('/api/mapped-cards/clear')).json()).toEqual({
+    clearable: 0,
+  });
+});
+
+it.each(['pending', 'writing', 'ambiguous', 'conflict'])(
+  'Clear sent cards keeps a sent card whose update is %s',
+  async (state) => {
+    const world = await setup();
+    const [sent] = world.refs;
+    await send(world, [sent!]);
+    expect(world.cards.clearableCount()).toBe(1);
+    const hash = 'a'.repeat(64);
+    sql(
+      world.directory,
+      `INSERT INTO note_updates (id, card_id, anki_profile, deck_id, note_type_id,
+         note_id, revision, content_hash, before_hash, identity_hash, after_hash,
+         payload_hash, audio_count, state, reason, created_at, updated_at, structure_id)
+       SELECT 'open-update', card_id, anki_profile, deck_id, note_type_id, note_id,
+         revision, ?, ?, ?, ?, ?, 0, ?, 'Open.', 'now', 'now', structure_id
+       FROM deliveries WHERE card_id = ?`,
+      hash,
+      hash,
+      hash,
+      hash,
+      hash,
+      state,
+      sent!.id,
+    );
+    expect(world.cards.clearableCount()).toBe(0);
+    expect(await world.cards.clearSent()).toBe(0);
+    expect((await world.cards.read()).cards).toHaveLength(2);
+  },
+);
+
+it('Clear sent cards keeps a card edited after sending', async () => {
+  const world = await setup();
+  const [sent] = world.refs;
+  await send(world, [sent!]);
+  const card = (await world.cards.read()).cards.find(
+    (item) => item.id === sent!.id,
+  )!;
+  await world.cards.update(card.id, {
+    expectedRevision: 1,
+    fields: { ...card.fields, Word: 'resilience' },
+    included: true,
+  });
+  expect(world.cards.clearableCount()).toBe(0);
+  expect(await world.cards.clearSent()).toBe(0);
+  expect((await world.cards.read()).cards).toHaveLength(2);
+});

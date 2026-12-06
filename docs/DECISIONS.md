@@ -112,7 +112,7 @@ For each of their note types, the owner sets a **structure**: per field only **R
 
 ### DEC-032 — The app never creates note types or decks in Anki
 
-Status: Decided by the owner on December 4, 2026, during AV-061. Supersedes the app-owned English Coach note type of AV-034 and AV-037 ([ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md), [AI_GENERATION.md](AI_GENERATION.md)); the removal is not built yet.
+Status: Decided by the owner on December 4, 2026, during AV-061. Supersedes the app-owned English Coach note type of AV-034 and AV-037 ([ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md), [AI_GENERATION.md](AI_GENERATION.md)). The app-side removal was built by AV-065 on December 6, 2026 (for review): migration 3 deletes English Coach cards and their history from the app database, and `AV_EnglishCoach_*` note types in Anki are now listed like any other note type.
 
 The app never creates a note type, a deck, or any other structure in Anki; it only adds notes and their audio to note types and decks the owner made. English Coach stops being a built-in note type: the app's English Coach profile, its cards, and their history in the app's database are removed, and nothing is deleted in Anki (notes already sent stay where they are). English Coach content goes into a note type the owner makes, with a structure set in **Note types**, like any other. Every input format (card text, JSON, CSV, TSV) works for any note type with a saved structure, using its field names; card text uses the field names as headings. The formats are built in AV-061; the removal is a later task, started only with the owner's approval.
 

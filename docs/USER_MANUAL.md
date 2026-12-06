@@ -1,8 +1,8 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.8
+**Manual version:** 1.9
 
-**Date:** December 5, 2026
+**Date:** December 6, 2026
 
 **Application version:** `0.1.0-dev.0` (local web app)
 
@@ -27,9 +27,7 @@ This manual explains how to use the local web app to prepare cards for the note 
   - [11. Generate audio for many cards](#11-generate-audio-for-many-cards)
   - [12. Send cards to Anki](#12-send-cards-to-anki)
 - [Part 4 — Notes already in Anki](#part-4--notes-already-in-anki)
-  - [13. Find delivered notes](#13-find-delivered-notes)
-  - [14. Update a note in Anki](#14-update-a-note-in-anki)
-  - [15. When a note was changed in Anki](#15-when-a-note-was-changed-in-anki)
+  - [13. Update a note in Anki](#13-update-a-note-in-anki)
 - [Part 5 — Settings](#part-5--settings)
   - [16. Anki connection](#16-anki-connection)
   - [17. Speech key](#17-speech-key)
@@ -44,7 +42,6 @@ This manual explains how to use the local web app to prepare cards for the note 
   - [24. Browse and preview note types](#24-browse-and-preview-note-types)
   - [25. Set a note type's structure](#25-set-a-note-types-structure)
   - [26. Cards for your note types](#26-cards-for-your-note-types)
-  - [29. Update mapped notes in Anki](#29-update-mapped-notes-in-anki)
 
 ---
 
@@ -346,73 +343,29 @@ Use this to create new Anki notes from your ready cards.
 - If a send is interrupted (for example, Anki doesn't answer), choose **Send ready cards** again. The app first looks for the card's tag in Anki, so no duplicate notes are created.
 - Like Anki itself, the app cannot add a second note of the same note type with the same first field: the result lists it as **Not sent** with _Anki refused this note. Another note of this type may already have the same first field._ Change the card, approve it again, and send.
 - One send covers up to 50 ready cards; send again for the rest.
-- If you edit a card after sending it, it shows **Changed after sending**. To change the note in Anki, use [section 29](#29-update-mapped-notes-in-anki).
+- If you edit a card after sending it, it shows **Changed after sending**. To change the note in Anki, use [section 13](#13-update-a-note-in-anki).
 
 ---
 
 ## Part 4 — Notes already in Anki
 
-### 13. Find delivered notes
+### 13. Update a note in Anki
 
-Use the **In Anki** view to see notes the app has sent.
+Use this to correct a note the app already sent, while keeping the same Anki note, its cards, and its review history.
 
 **Before you start:**
 
 - Anki is running and connected.
-- The deck that holds the notes is chosen in the header.
-
-**Steps:**
-
-1. Choose **In Anki** in the navigation rail.
-2. Choose **Load supported notes from deck**.
-3. Use **Search notes** to filter the list. Each row shows the target word and its Anki note number.
-4. Under **Delivery receipts**, see what was sent and when.
-
-**Result:** You see the supported English Coach notes in that deck. This is read-only; Anki is unchanged. Notes of your own mapped note types are listed separately under **Mapped note types** ([section 29](#29-update-mapped-notes-in-anki)).
-
-### 14. Update a note in Anki
-
-Use this to correct a note's text or replace an audio clip, while keeping the same Anki note and its study history.
-
-**Before you start:**
-
-- The note was sent by this app (old or new layout) and appears in the list from [section 13](#13-find-delivered-notes). If you cleared the card ([section 18](#18-cards-and-review-data-shortcuts-and-about)), loading the note brings it back as a draft with the values from Anki, and its current audio plays from Anki.
+- The note was sent by the app, and you edited and approved its card again in **Cards** (it shows **Changed after sending**), with its audio ready.
 - Any Anki editor window for this note is saved and closed.
-- If the note was edited directly in Anki, resolve that first ([section 15](#15-when-a-note-was-changed-in-anki)).
-- A speech key is needed only if you generate new audio.
-
-**Steps:** the note detail shows the four steps **Edit card**, **Prepare audio**, **Review changes**, and **Update in Anki**.
-
-1. **Edit card.** Select the note in the list. Change the fields and choose **Save and continue**.
-2. **Prepare audio.** For each clip, the app says whether it needs new audio (_Text changed — generate matching audio._) or can stay (_Keep existing audio — spoken text is unchanged._). Choose **Generate updated audio** or **Replace audio**, then **Confirm audio generation**. Compare the **Current clip** with the **Proposed clip** before replacing.
-3. **Review changes.** Choose **Review changes**. Under **Compare your changes**, check each field's **Current Anki value** against **Your saved value**, and listen to the changed audio.
-4. **Update in Anki.** Tick **I reviewed the changes and listened to the changed audio.**, then choose **Update in Anki**, or **Cancel update**.
-
-**Back to pending cards** returns to the list. **Reload note from Anki** refreshes the note, and **Reload Anki snapshot** refreshes Anki details and playback links.
-
-**Result:**
-
-- The same Anki note is updated in place. Its cards, scheduling, and review history are kept, and the note keeps its layout.
-- Unchanged clips are kept automatically, and only the clips you replaced change.
-- The app saves an update receipt, shown under **Saved update results**.
-- If nothing differs, the app says _Everything already matches Anki. No update is needed._
-- If Anki didn't answer during the update, choose **Reconcile update**. The app checks the note and finishes safely without applying the change twice.
-
-More detail: [UPDATE_CARD_GUIDE.md](UPDATE_CARD_GUIDE.md).
-
-### 15. When a note was changed in Anki
-
-If you edited a note directly in Anki, the app notices that the note no longer matches what it sent.
-
-**Before you start:** the note is open in the **In Anki** view, and the app reports that it was edited outside the app.
 
 **Steps:**
 
-1. Open **Use the Anki text instead of my saved draft**.
-2. Choose **Use Anki text**. This replaces your locally saved draft with the text currently in Anki.
-3. Review it, then choose **Save and continue** in step 1 and continue with [section 14](#14-update-a-note-in-anki).
+1. Choose **In Anki** and then **Load mapped notes**. Each note shows **Up to date**, **Can update**, **Card needs approval**, **Edited in Anki**, **Changed in Anki – review**, **Not found in Anki**, or **Check in Anki**.
+2. For a note that shows **Can update**, choose **Review changes**. **Compare your changes** lists each field's **Current Anki value** and the value **After the update**.
+3. Tick **I reviewed the changes and listened to the changed audio.**, then choose **Update in Anki**, or **Cancel update**.
 
-**Result:** Your draft now matches Anki, and you can update the note again. Until you resolve it, sending or updating that note stays blocked, so a change made in Anki is never silently overwritten.
+**Result:** The same note is updated in place; its cards, deck, and review history stay the same. Every field of the structure is written. A note whose fields were edited in Anki shows **Edited in Anki** and cannot be updated, so your edit is never overwritten. If you removed the `av-source` tag, the note is still found by its note ID and the tag is not added back. If Anki didn't answer, load the notes again: the app checks the note and records the update only if it was applied.
 
 ---
 
@@ -458,7 +411,7 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 **Settings sections:**
 
 - **Cards & review:** set the **Default import format**. Each import starts with it, and you can still change it there. This section also shows the **Note type**: _Chosen at each import from the note types in Anki whose structure you saved in Note types_.
-- **Data & storage:** your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**. Everything is saved in one database file, `app.db`, in that folder. The speech key is never shown. This section also has **Clear sent cards** (below).
+- **Data & storage:** your **Workspace folder** and the numbers of **Saved cards**, **Approved cards**, and **Cards in Anki**, counted from the cards in **Cards**. Everything is saved in one database file, `app.db`, in that folder. The speech key is never shown. This section also has **Clear sent cards** (below).
 - **Keyboard shortcuts:**
 
   | Keys         | Action                                   |
@@ -481,17 +434,17 @@ If you edited a note directly in Anki, the app notices that the note no longer m
 
 **Clear sent cards** (in **Data & storage**):
 
-Once cards are in Anki, the app no longer needs its own copy of their text and audio. Clearing deletes that copy; the notes in Anki keep everything.
+Once cards are in Anki, you may not need them in the app any more. **Clear sent cards** removes them all at once, the same as **Delete card** ([section 7a](#7a-delete-a-card)) on each one; the notes in Anki keep everything.
 
-1. Check **Sent cards ready to clear**. A card counts only when it is in Anki exactly as it is in the app, with no update in progress, so unsent edits are never lost.
+1. Check **Sent cards ready to clear**. A card counts only when it is in Anki exactly as it is in the app, with no send or update in progress, so unsent edits are never lost.
 2. Choose **Clear sent cards**, read the confirmation, and choose **Confirm clear**, or **Cancel**.
 
-**Result:** _Cleared N sent card(s). Their notes and audio in Anki are unchanged._ The cleared cards leave the **Cards** list. They still appear in **In Anki**, and the app still knows which note each one is, so it never sends them twice. To change a cleared card, load its note in **In Anki** ([section 14](#14-update-a-note-in-anki)): the app reads the note back from Anki as a new draft. The button is disabled with _No sent cards to clear._ when there is nothing to clear.
+**Result:** _Cleared N sent card(s) from the app. Their notes and audio in Anki are unchanged._ The cleared cards leave the **Cards** list. The app still knows which note each one is, so it never sends them twice, and **In Anki** still lists those notes. The button is disabled with _No sent cards to clear._ when there is nothing to clear.
 
 ### 19. How your notes look in Anki
 
 - A new note is a note of the card's own note type: each field gets the card's text, and each clip goes in the field its structure names. The app adds the tags `anki-vocabulary` and `av-source::` followed by the card's ID, and changes nothing else in your note type.
-- English Coach notes sent by earlier versions use the app's English Coach note type (layout version 1 or 2). They can still be found and updated in place in **In Anki** ([Part 4](#part-4--notes-already-in-anki)) until a later version.
+- Notes sent by earlier versions with the app's English Coach note type stay in Anki as they are. The app no longer shows or updates them.
 
 Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 
@@ -508,7 +461,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 | _Audio preview expired. Prepare this batch again._                             | The preview is out of date                                   | Start the batch again                                                                                                      |
 | _Delivery was interrupted. Send ready cards again to reconcile before retrying._ | Anki didn't answer during a send                             | Choose **Send ready cards** again; no duplicates are created                                                               |
 | _This card changed in another tab._                                            | The same card was saved somewhere else                       | Copy your draft if you need it, then choose **Refresh saved card**                                                         |
-| The note was edited outside the app                                            | The note was changed directly in Anki                        | Follow [section 15](#15-when-a-note-was-changed-in-anki)                                                                   |
+| **Edited in Anki** in **In Anki**                                              | The note was changed directly in Anki                        | The app never overwrites it. Keep the change in Anki, or undo it there and load the notes again                            |
 | _Save or discard your edits before switching views._                           | Unsaved edits                                                | Save or discard them                                                                                                       |
 | _File is larger than 2 MB._                                                    | The import file is too large                                 | Split the file                                                                                                             |
 | The **Template preview** or focus review shows no card | Anki is closed | Start Anki; the **Fields** list shows the card's text meanwhile |
@@ -518,18 +471,16 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 ### 21. Privacy and your data
 
 - The app is available only on your own computer (`127.0.0.1`).
-- Cards, revisions, clips, receipts, and preferences are saved in one database file, `app.db`, in your workspace folder (**Settings › Data & storage**). Earlier versions kept them in separate files; on first start the app moves them into `app.db` and keeps each old file, renamed with `.imported` at the end, as a backup.
-- For sent cards, the app records fingerprints (hashes) of what it wrote to Anki, never a copy of the text. After **Clear sent cards**, it keeps only each sent card's first field, its Anki note ID, and those fingerprints, not the text or audio.
+- Cards, revisions, clips, receipts, and preferences are saved in one database file, `app.db`, in your workspace folder (**Settings › Data & storage**). Earlier versions kept your note-type cards in separate files; on first start the app moves them into `app.db` and keeps each old file, renamed with `.imported` at the end, as a backup. English Coach cards made by earlier versions, with their history and the audio only they used, are deleted from `app.db` the first time this version starts; nothing is deleted in Anki.
+- For sent cards, the app records fingerprints (hashes) of what it wrote to Anki, never a copy of the text. After **Delete card** or **Clear sent cards**, it keeps only each sent card's Anki note ID and those fingerprints, not the text or audio.
 - The speech key is stored with Windows encryption in `%LOCALAPPDATA%\AnkiVocabularyStudioCredentials`, separately from the workspace. It is never shown or written to cards. Leave that folder out when you back up your workspace.
 - Only two outside services are contacted: Anki on your computer (through AnkiConnect), and ElevenLabs when you confirm audio generation or an account check.
 
 ### 22. Current limits
 
-- **Clear sent cards** clears English Coach cards only. Cards for your own note types are kept in full until a later version.
 - Cards are made for note types whose structure you saved ([Part 7](#part-7--your-own-note-types)). Cloze note types are not supported. Each field that needs audio gets one clip for its whole text, and the template preview cannot show scripts, media, hints, or type-in answers.
 - Importing, approving, and the template preview need Anki running.
-- English Coach cards made by earlier versions are no longer shown in **Cards**; Part 4 still updates English Coach notes already in Anki until a later version.
-- Notes sent with the older layout are not converted to the new layout, and no conversion is planned. They keep working: you can still load and update them in the In Anki view.
+- English Coach is no longer part of the app. Its note types in Anki are listed in **Note types** like any other note type, and notes already sent stay in Anki unchanged.
 - There is one speech provider (ElevenLabs) and one voice (Sarah).
 - The app doesn't generate card text; you import cards you prepared.
 
@@ -562,7 +513,7 @@ The app prepares cards for the note types in your Anki collection. You tell the 
 
 **Steps:**
 
-1. Choose **Note types** in the navigation rail. The list shows every note type with its status: **Built in** (English Coach), **Not supported** (cloze), **No structure yet**, **Structure saved**, or **Changed in Anki – review**.
+1. Choose **Note types** in the navigation rail. The list shows every note type with its status: **Not supported** (cloze), **No structure yet**, **Structure saved**, or **Changed in Anki – review**.
 2. Select a note type to see its **Fields in order**, its **Card templates**, how many cards a note makes (_Up to N cards per note, one per template_), and its **Structure fingerprint**.
 3. To preview, choose a **Card template**, type values in the field boxes, and choose **Show preview**. The **Front** and **Back** appear side by side.
 4. Choose **Reload note types** after changing a note type in Anki.
@@ -589,15 +540,3 @@ The app prepares cards for the note types in your Anki collection. You tell the 
 ### 26. Cards for your note types
 
 Cards of every note type are prepared in the one **Cards** view: import ([section 6](#6-import-cards)), review and edit ([section 7](#7-review-and-edit-a-card)), delete ([section 7a](#7a-delete-a-card)), approve ([section 8](#8-approve-a-card)), focus review ([section 9](#9-focus-review)), audio ([sections 10](#10-prepare-and-review-audio-for-one-card) and [11](#11-generate-audio-for-many-cards)), and sending ([section 12](#12-send-cards-to-anki)). If Anki doesn't answer during a send, the card shows **Not sure it was sent** in the send result; send again and the app records the note it finds instead of creating a second one. Anki's tag sidebar lists one `av-source` tag per card you send.
-
-### 29. Update mapped notes in Anki
-
-**Before you start:** the note was sent by the app, and you edited and approved its card again in **Cards** (it shows **Changed after sending**), with its audio ready.
-
-**Steps:**
-
-1. Choose **In Anki** and then **Load mapped notes**. Each note shows **Up to date**, **Can update**, **Card needs approval**, **Edited in Anki**, **Changed in Anki – review**, **Not found in Anki**, or **Check in Anki**.
-2. For a note that shows **Can update**, choose **Review changes**. **Compare your changes** lists each field's **Current Anki value** and the value **After the update**.
-3. Tick **I reviewed the changes and listened to the changed audio.**, then choose **Update in Anki**, or **Cancel update**.
-
-**Result:** The same note is updated in place; its cards, deck, and review history stay the same. Every field of the structure is written. A note whose fields were edited in Anki shows **Edited in Anki** and cannot be updated, so your edit is never overwritten. If you removed the `av-source` tag, the note is still found by its note ID and the tag is not added back. If Anki didn't answer, load the notes again: the app checks the note and records the update only if it was applied.

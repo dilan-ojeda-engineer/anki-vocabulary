@@ -3,12 +3,10 @@ import { expect, test } from './fixtures';
 import {
   chooseDeck,
   definitionBox,
-  deliverOneCard,
   editFields,
   firstCard,
   importButton,
   importCards,
-  openDeliveredNote,
   openImport,
   openView,
   reviewArea,
@@ -183,28 +181,6 @@ test('reloading or closing with unsaved card edits asks first', async ({
   await prompt.dismiss();
   expect(page.isClosed()).toBe(false);
   await expect(meaning).toHaveValue('Uncomfortable in a social situation.');
-});
-
-// English Coach notes can no longer be imported; In Anki's note update is
-// replaced for every note type in AV-066 on this branch.
-test.fixme('unsaved note edits in In Anki block navigation and the deck', async ({
-  page,
-}) => {
-  await deliverOneCard(page);
-  const area = await openDeliveredNote(page);
-  await area
-    .getByRole('textbox', { name: 'Meaning:' })
-    .fill('Uncomfortable in a social situation.');
-
-  const cards = rail(page).getByRole('button', { name: 'Cards' });
-  await expect(cards).toBeDisabled();
-  await expect(cards).toHaveAccessibleDescription(/Save or discard your edits/);
-  await expect(importButton(page)).toBeDisabled();
-  await expect(page.getByLabel('Destination deck')).toBeDisabled();
-
-  await area.getByRole('button', { name: 'Discard edits' }).click();
-  await expect(cards).toBeEnabled();
-  await expect(page.getByLabel('Destination deck')).toBeEnabled();
 });
 
 test('Settings shows connection, defaults, data, shortcuts, and About', async ({

@@ -4,7 +4,7 @@
 
 **Date:** November 22, 2026
 
-**Status:** Draft 1 approved by the owner on November 22, 2026, and implemented for review by AV-059 on November 23, 2026 for English Coach cards, audio, delivery, updates, speech voices, and preferences. AV-060 (November 23, 2026, for review) moved the note-type structures, cards, audio clips, receipts, and updates into the same tables and added migration 2. Changes found while implementing are listed under Implementation notes.
+**Status:** Draft 1 approved by the owner on November 22, 2026, and implemented for review by AV-059 on November 23, 2026 for English Coach cards, audio, delivery, updates, speech voices, and preferences. AV-060 (November 23, 2026, for review) moved the note-type structures, cards, audio clips, receipts, and updates into the same tables and added migration 2. AV-065 (December 6, 2026, for review) deleted English Coach from the app with migration 3; the English Coach parts below are history. Changes found while implementing are listed under Implementation notes.
 
 **Scope:** Where the local web app keeps its data once JSON files are retired: one SQLite file, `app.db`, in the data folder (`%LOCALAPPDATA%\AnkiVocabularyStudio` by default). It covers English Coach cards and cards for the owner's own note types, which share one set of tables, together with structure validation, audio, speech accounts, sending to Anki, updates, and preferences.
 
@@ -285,6 +285,23 @@ ALTER TABLE note_updates
   ADD COLUMN structure_id TEXT REFERENCES note_type_structures (id);
 ```
 
+**Migration 3 (AV-065).** English Coach is deleted from the app. Its receipts and updates (`structure_id` NULL), its cards with their values, approvals, audio choices, and clips, and the audio files that only its clips used are deleted, with its delivery setting. Notes already in Anki are not touched. The `cards.kind` check still allows `english-coach`, because changing it would mean rebuilding the table; no code writes that kind any more.
+
+```sql
+DELETE FROM deliveries WHERE structure_id IS NULL;
+DELETE FROM note_updates WHERE structure_id IS NULL;
+CREATE TEMP TABLE english_coach_audio AS
+  SELECT DISTINCT audio_clips.audio_key AS key FROM audio_clips
+  JOIN cards ON cards.id = audio_clips.card_id
+  WHERE cards.kind = 'english-coach' AND audio_clips.audio_key IS NOT NULL;
+DELETE FROM cards WHERE kind = 'english-coach';
+DELETE FROM audio_files
+  WHERE key IN (SELECT key FROM english_coach_audio)
+    AND key NOT IN (SELECT audio_key FROM audio_clips WHERE audio_key IS NOT NULL);
+DROP TABLE english_coach_audio;
+DELETE FROM settings WHERE key = 'delivery.namespace.english-coach';
+```
+
 ## Rules the schema supports
 
 - **Edited in Anki:** the app hashes the note's current managed values in Anki and compares the result with `deliveries.fields_hash`, or with the latest completed `note_updates.after_hash`. When they differ, the note shows **Edited in Anki** and is never overwritten.
@@ -325,6 +342,8 @@ The example below follows a note type "My Vocab" (Word, Meaning, Sentence, Word 
 
 On first start with `app.db`, the existing files are imported in one transaction. Each file is then renamed `*.imported` and kept as a backup.
 
+Since AV-065 (December 6, 2026) the English Coach files (`workspace.json`, `audio/audio.json`, `delivery/delivery.json`, `delivery/updates.json`) and the shared `audio/artifacts/*` are no longer imported: an install that never had `app.db` leaves them in place, unread, and audio for note-type cards from those files is generated again. The rows below for those files are history.
+
 | Today | Goes to |
 |---|---|
 | `workspace.json`, `mapped-cards.json` | `cards`, `card_field_values`, `approvals`, `audio_selections`, `audio_selection_items` |
@@ -344,7 +363,7 @@ The note-type files (`mappings.json`, `mapped-cards.json`, `audio/mapped-audio.j
 ## Open points
 
 1. **The `original` field values:** they are kept only to show what changed since import. If that view isn't needed, drop them and halve the draft rows.
-2. **The English Coach update snapshot:** today `delivery/updates.json` keeps a full copy of the note and its cards before each update. This draft keeps hashes only. Before AV-059 is built, confirm that nothing in `note-update-service.ts` needs the full copy.
+2. **The English Coach update snapshot:** today `delivery/updates.json` keeps a full copy of the note and its cards before each update. This draft keeps hashes only. Before AV-059 is built, confirm that nothing in `note-update-service.ts` needs the full copy. Closed: English Coach updates and `note-update-service.ts` were removed by AV-065.
 3. **Database size:** audio lives inside `app.db`. Clear sent cards keeps it small, and SQLite handles files of hundreds of megabytes without trouble.
 
 ## Implementation notes (AV-059)
@@ -366,4 +385,4 @@ Found while building AV-059 and reflected in the SQL above:
 - **Note-type receipts compare by structure.** `deliveries.fields_hash` for a note-type card is the hash of the structure's fields in order, so a field added to the note type later doesn't make a note look edited. The **Edited in Anki** check and a lost reply are settled against the structure version recorded on the receipt or the update.
 - **An unconfirmed note-type update** is a `note_updates` row in state `writing` with `structure_id` set (migration 2). It ends as `complete` or `not-applied` when the app sees the note in Anki. Its `identity_hash` covers the note's card IDs and tags.
 - **Delivery namespace** for note-type media names is the setting `delivery.namespace.note-types`.
-- **Clear sent cards** still clears English Coach cards only. Audio files are deleted only when no clip of any card kind uses them.
+- **Clear sent cards** clears note-type cards since AV-065 (before that, English Coach cards only). Audio files are deleted only when no clip of any card kind uses them.

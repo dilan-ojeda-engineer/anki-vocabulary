@@ -46,7 +46,6 @@ it('offers only note types whose structure matches Anki today', () => {
   const list = {
     profile: 'User 1',
     noteTypes: [
-      noteType('1', 'English Coach', 'built-in'),
       noteType('2', 'Cloze', 'unsupported'),
       noteType('3', 'Basic'),
       noteType('4', 'Vocab'),

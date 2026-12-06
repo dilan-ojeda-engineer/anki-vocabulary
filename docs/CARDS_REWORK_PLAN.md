@@ -50,7 +50,7 @@
 
 1. **AV-062:** the **Cards** page works for any note type structure and replaces the mapped page.
 2. ~~**AV-066 (new):** the **In Anki** page works for any note type structure and replaces **Mapped note types**.~~ Deferred by the owner on December 6, 2026: notes already sent to Anki aren't updated for now, and **In Anki** stays as it is. The next tasks are AV-065, then AV-063 and AV-064, each started on the owner's approval.
-3. **AV-065:** delete English Coach from the app (section 1).
+3. **AV-065:** delete English Coach from the app (section 1). Built for review on December 6, 2026 on `feat/AV-065-delete-english-coach`. **Clear sent cards** stays, now for note-type cards (owner, December 6).
 4. After that: **AV-063** (a duplicate first field updates the existing note in place), then **AV-064** (real-Anki check of the whole flow).
 
 ## Owner decisions (December 5, 2026)

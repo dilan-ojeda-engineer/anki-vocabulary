@@ -1,5 +1,7 @@
 # AV-029 English Coach import formats
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. The English Coach sections below (Official card text, JSON, CSV and TSV) are kept as a record; only [Your own note types](#your-own-note-types) describes the app. The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 The local workspace accepts UTF-8 text, JSON, CSV, and TSV. Paste content or choose a file in the import panel. Preview reports each detected card and its structural issues; only valid selected cards can be saved. Saving does not call Anki or an AI provider.
 
 ## Official card text

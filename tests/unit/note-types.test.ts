@@ -53,7 +53,7 @@ it('fingerprints kind, fields, and templates but not CSS or the name', () => {
     expect(noteTypeFingerprint(variant)).not.toBe(print);
 });
 
-it('lists note types read only, marking built-in English Coach and cloze types', async () => {
+it('lists note types read only, marking cloze types, and treats an old English Coach type like any other', async () => {
   const { client, state } = fakeAnki();
   addNoteType(state, wordSentenceType);
   addNoteType(state, {
@@ -80,7 +80,7 @@ it('lists note types read only, marking built-in English Coach and cloze types',
   );
   expect(list.profile).toBe('Disposable');
   expect(list.noteTypes.map((type) => [type.name, type.support])).toEqual([
-    ['AV_EnglishCoach_v2_abc', 'built-in'],
+    ['AV_EnglishCoach_v2_abc', 'mappable'],
     ['Cloze', 'unsupported'],
     ['Word + sentence', 'mappable'],
   ]);

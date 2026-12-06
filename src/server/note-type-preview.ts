@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { escapeAnki } from './anki-template';
+import { escapeAnki } from './mapped-anki';
 import type { NoteTypeService } from './note-type-service';
 import { renderTemplate } from './template-render';
 import type {

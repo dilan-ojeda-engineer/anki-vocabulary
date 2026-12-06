@@ -3,14 +3,9 @@ import { z } from 'zod';
 const ankiIdSchema = z.string().regex(/^[1-9][0-9]*$/);
 
 /**
- * Why a note type can or cannot be mapped (MAPPED_NOTE_TYPES.md):
- * English Coach types use their own profile, and cloze is unsupported.
+ * Whether a note type can be mapped (MAPPED_NOTE_TYPES.md): cloze is unsupported.
  */
-export const noteTypeSupportSchema = z.enum([
-  'built-in',
-  'unsupported',
-  'mappable',
-]);
+export const noteTypeSupportSchema = z.enum(['unsupported', 'mappable']);
 
 /** One note type of the connected collection, read only. */
 export const noteTypeInfoSchema = z.strictObject({

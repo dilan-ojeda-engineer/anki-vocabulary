@@ -4,7 +4,7 @@ import {
   readElevenLabsAllowance,
   SpeechAllowanceError,
 } from './elevenlabs';
-import type { AudioAllowance } from './audio-service';
+import type { AudioAllowance } from './elevenlabs';
 import type { SpeechProvider } from './audio-cache';
 import {
   speechKeySchema,

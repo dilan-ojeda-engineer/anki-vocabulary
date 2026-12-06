@@ -1,4 +1,4 @@
-import { DisabledReason, StatusMessage } from './StatusMessage';
+import { StatusMessage } from './StatusMessage';
 import type { Notice } from './StatusMessage';
 
 /** Settings → Anki connection: status, version and profile, address, and Reconnect. */
@@ -6,14 +6,12 @@ export function ConnectionSettings({
   detail,
   ankiEndpoint,
   loading,
-  blocked,
   onReconnect,
 }: {
   /** Status text, including the Anki version and profile when connected. */
   detail: Notice;
   ankiEndpoint: string | null;
   loading: boolean;
-  blocked: boolean;
   onReconnect: () => void;
 }) {
   return (
@@ -26,19 +24,12 @@ export function ConnectionSettings({
           type="button"
           className="secondary"
           onClick={onReconnect}
-          disabled={loading || blocked}
+          disabled={loading}
         >
           {loading ? 'Reconnecting…' : 'Reconnect'}
         </button>
       </div>
       <StatusMessage notice={detail} />
-      <DisabledReason
-        reason={
-          blocked
-            ? 'Save or discard your note edits before reconnecting.'
-            : null
-        }
-      />
       <dl className="settings-facts">
         <dt>AnkiConnect address</dt>
         <dd>{ankiEndpoint ?? 'Loading…'}</dd>

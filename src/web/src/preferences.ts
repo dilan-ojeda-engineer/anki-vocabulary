@@ -1,4 +1,4 @@
-import type { ImportRequest } from '../../shared/card-import';
+import type { ImportFormat } from '../../shared/card-import';
 import type { Preferences } from '../../shared/preferences';
 import { getPreferences, savePreferences } from './api';
 
@@ -14,12 +14,7 @@ const browserKeys = {
   importFormat: 'anki-vocabulary-studio.import-format',
   lastDeck: 'anki-vocabulary-studio.last-deck',
 } as const;
-const importFormats: readonly ImportRequest['format'][] = [
-  'paste',
-  'json',
-  'csv',
-  'tsv',
-];
+const importFormats: readonly ImportFormat[] = ['paste', 'json', 'csv', 'tsv'];
 
 function readBrowser(key: string): string | null {
   try {
@@ -63,11 +58,11 @@ export async function loadPreferences() {
 }
 
 /** The format each import starts with; the panel still shows and allows changing it. */
-export function readImportFormat(): ImportRequest['format'] {
+export function readImportFormat(): ImportFormat {
   return cache.importFormat ?? 'paste';
 }
 
-export function saveImportFormat(format: ImportRequest['format']) {
+export function saveImportFormat(format: ImportFormat) {
   cache = { ...cache, importFormat: format };
   void savePreferences({ importFormat: format }).catch(() => undefined);
 }

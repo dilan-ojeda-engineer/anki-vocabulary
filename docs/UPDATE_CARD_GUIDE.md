@@ -1,5 +1,7 @@
 # Update an existing card
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. This guide to its In Anki update steps is kept as a record; notes of your note types are updated as in [USER_MANUAL.md section 13](USER_MANUAL.md#13-update-a-note-in-anki). The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 Connect to the same Anki collection used for the original delivery. Choose its deck, click **Load supported notes from deck**, and load the card. Loading does not change Anki.
 
 ## 1. Edit card

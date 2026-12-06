@@ -15,6 +15,7 @@ import type { ImportPreview } from '../shared/card-import';
 import { textFields } from '../shared/mappings';
 import type { Mapping } from '../shared/mappings';
 import { withDatabase, writeDatabase } from './database';
+import { clearableCardIds, clearCards } from './card-rows';
 import { SerialQueue } from './serial-queue';
 import {
   readNoteTypeCards,
@@ -56,9 +57,9 @@ function carryOver(target: Mapping, fields: MappedFields): MappedFields {
 }
 
 /**
- * Cards of the owner's note types, in the database next to English Coach
- * cards. The approval authority for them: approval covers the exact
- * revision, mapping, and fingerprint, and any edit clears it.
+ * Cards of the owner's note types, kept in the database. The approval
+ * authority for them: approval covers the exact revision, mapping, and
+ * fingerprint, and any edit clears it.
  */
 export class MappedCardStore {
   private readonly queue = new SerialQueue();
@@ -284,6 +285,26 @@ export class MappedCardStore {
         cards: current.cards.filter((item) => item.id !== id),
       };
     });
+  }
+
+  /** How many cards Clear sent cards would remove now. */
+  clearableCount(): number {
+    return withDatabase(this.directory, (db) => clearableCardIds(db).length);
+  }
+
+  /**
+   * Clear sent cards: removes every card sent exactly as it is, as Delete card
+   * does. Receipts stay, so a cleared card is never sent again; Anki is untouched.
+   * Run it with sending paused, so a card being sent is not cleared.
+   */
+  async clearSent(): Promise<number> {
+    return this.queue.run(async () =>
+      writeDatabase(this.directory, (db) => {
+        const ids = clearableCardIds(db);
+        clearCards(db, ids);
+        return ids.length;
+      }),
+    );
   }
 
   /** Moves cards from a stale mapping to the note type's new one; approval is cleared. */

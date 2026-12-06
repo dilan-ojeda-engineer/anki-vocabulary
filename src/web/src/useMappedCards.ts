@@ -45,7 +45,5 @@ export function useMappedCards() {
     mappings,
     failed,
     reload: load,
-    /** True once there is anything mapped to show. */
-    available: mappings.length > 0 || !!workspace?.cards.length,
   };
 }

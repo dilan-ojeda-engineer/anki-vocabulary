@@ -8,7 +8,6 @@ import {
 } from '../integrations/anki/schemas';
 import { noteTypeListSchema } from '../shared/note-types';
 import type { NoteTypeInfo, NoteTypeList } from '../shared/note-types';
-import { layoutV1, layoutV2 } from './anki-template';
 
 /** The full note type, including template HTML and CSS. Stays on the server. */
 export const noteTypeDetailSchema = noteTypeSchema.extend({
@@ -41,11 +40,7 @@ export function noteTypeFingerprint(noteType: NoteTypeDetail): string {
   return createHash('sha256').update(canonical).digest('hex');
 }
 
-const builtInPrefixes = [layoutV1.modelPrefix, layoutV2.modelPrefix];
-
 function support(noteType: NoteTypeDetail): NoteTypeInfo['support'] {
-  if (builtInPrefixes.some((prefix) => noteType.name.startsWith(prefix)))
-    return 'built-in';
   return noteType.kind === 'cloze' ? 'unsupported' : 'mappable';
 }
 

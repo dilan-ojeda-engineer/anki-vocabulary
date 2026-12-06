@@ -1,14 +1,14 @@
 # Anki Vocabulary Studio
 
-A planned local web tool for reviewing English Coach cards, generating target/example audio, and safely creating or updating notes in Anki.
+A local web tool for reviewing cards for your own Anki note types, generating their audio, and safely adding them to Anki.
 
-**Status:** The local web app reports Anki availability, lists decks, imports and reviews English Coach cards, approves exact content revisions, and generates and plays cached audio using ElevenLabs/Sarah. AV-034 adds confirmed creation delivery to Anki with persisted receipts on its task branch for review. AV-002 through AV-005 remain preserved as foundation and feasibility evidence. Electron is no longer the planned first application shell; no written-card provider is adopted. The project name is a working name, and document versions remain separate from application version `0.1.0-dev.0`.
+**Status:** English Coach was deleted from the app by AV-065 (December 6, 2026); the app works only with note types already in Anki, through their saved structures. The history below is kept for reference. The local web app reports Anki availability, lists decks, imports and reviews English Coach cards, approves exact content revisions, and generates and plays cached audio using ElevenLabs/Sarah. AV-034 adds confirmed creation delivery to Anki with persisted receipts on its task branch for review. AV-002 through AV-005 remain preserved as foundation and feasibility evidence. Electron is no longer the planned first application shell; no written-card provider is adopted. The project name is a working name, and document versions remain separate from application version `0.1.0-dev.0`.
 
 ## Start here
 
 - [User manual: every feature with prerequisites, steps, and results](docs/USER_MANUAL.md)
 - [Current local web direction and accepted initial requirements](docs/LOCAL_WEB_PLAN.md)
-- [English Coach paste and file import formats](docs/IMPORT_FORMATS.md)
+- [Paste and file import formats](docs/IMPORT_FORMATS.md)
 - [Windows development setup, checks, and AV-002 evidence](docs/DEVELOPMENT.md)
 - [Shared contracts, synthetic fixtures, and AV-003 scope](docs/SHARED_CONTRACTS.md)
 - [AV-004 Anki experiment, actual evidence, and limitations](docs/ANKI_FEASIBILITY.md)
@@ -28,7 +28,7 @@ A planned local web tool for reviewing English Coach cards, generating target/ex
 - [A realistic session and the tools behind every step](docs/WORKFLOW_WALKTHROUGH.md)
 - [Interactive workflow simulation](docs/workflow-simulation.html) — open in a browser; uses sample data and makes no provider calls.
 
-The planned first-release workflow is:
+The planned first-release workflow was (history; English Coach was removed by AV-065):
 
 1. Open the local workspace. Paste/import English Coach cards while Anki is closed, or connect to Anki to load supported existing notes.
 2. Save the pending cards locally and resume them after a browser or server restart.
@@ -89,7 +89,7 @@ npm run check
 
 ## Decks and supported note types
 
-Any existing Anki deck can be selected as the destination. New notes initially use the app-owned English Coach note type, and existing supported English Coach notes can be loaded and updated. A deck can contain several unrelated note types, so arbitrary field editing requires a later explicit mapping workflow.
+Since AV-065 the app sends only to note types you made in Anki, using their saved structures; the rest of this section is history. Any existing Anki deck can be selected as the destination. New notes initially used the app-owned English Coach note type, and existing supported English Coach notes can be loaded and updated. A deck can contain several unrelated note types, so arbitrary field editing requires a later explicit mapping workflow.
 
 The first release uses your supplied English-coach profile. A confirmed future feature lets users supply their own prompts and card structures. Keep the prompt, field definitions, front/back layout, and audio-field selection in a versioned profile rather than making the coach format a universal requirement. See [the profile design](docs/AI_GENERATION.md#future-custom-prompts-and-card-structures).
 

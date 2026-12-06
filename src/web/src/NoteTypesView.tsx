@@ -17,15 +17,12 @@ import type { Tone } from './StatusMessage';
 import { TemplatePreview } from './TemplatePreview';
 
 const statusTones: Record<NoteTypeStatus, Tone> = {
-  'built-in': 'info',
   unsupported: 'warning',
   mapped: 'success',
   stale: 'warning',
   unmapped: 'info',
 };
 const statusNotes: Record<NoteTypeStatus, string> = {
-  'built-in':
-    'English Coach note type created by this app. It uses its own built-in profile, so it has no structure to set.',
   unsupported: 'Cloze note types are not supported, so they cannot be used.',
   mapped: 'Structure saved. Choose it in Import cards to add cards for it.',
   stale:

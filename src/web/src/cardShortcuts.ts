@@ -33,7 +33,7 @@ export function cardShortcut(keys: Keys, typing: boolean): CardShortcut | null {
 }
 
 /** True when focus is in a control that uses keys itself (text, options, media seeking). */
-export function isTyping(target: EventTarget | null): boolean {
+function isTyping(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     !!target.closest(

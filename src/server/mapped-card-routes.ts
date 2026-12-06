@@ -6,6 +6,7 @@ import {
   mappedCardMoveSchema,
   mappedCardPreviewRequestSchema,
   mappedCardUpdateSchema,
+  mappedClearSchema,
   mappedImportRequestSchema,
   mappedImportSaveSchema,
 } from '../shared/mapped-cards';
@@ -144,6 +145,13 @@ function collectionRoutes(
     },
   };
   if (delivery) {
+    // Runs with sending paused, so a card being sent is not cleared.
+    routes['/api/mapped-cards/clear'] = {
+      schema: mappedClearSchema,
+      run: async () => ({
+        cleared: await delivery.exclusive(() => cards.clearSent()),
+      }),
+    };
     routes['/api/mapped-cards/delivery/prepare'] = {
       schema: mappedDeliveryRequestSchema,
       run: (input: z.infer<typeof mappedDeliveryRequestSchema>) =>
@@ -200,6 +208,9 @@ async function handleRead(
 ): Promise<boolean> {
   const reads: Record<string, (() => Promise<unknown>) | undefined> = {
     '/api/mapped-cards': () => options.cards.read(),
+    '/api/mapped-cards/clear': async () => ({
+      clearable: options.cards.clearableCount(),
+    }),
     '/api/mapped-cards/delivery/status': options.delivery
       ? () => options.delivery!.status()
       : undefined,

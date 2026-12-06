@@ -1,5 +1,7 @@
 # Operational refinement av005-2
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. This prompt is kept as a record. The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 This revision follows observed av005-1 output defects. All teaching and transport requirements remain; check these points before returning the single JSON response:
 
 - Determine the base verb of verb-based expressions and inflected targets. An unchanged past form is still irregular: never use null merely because base, past, and participle look the same. Supply all three irregular forms when applicable.

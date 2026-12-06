@@ -13,11 +13,9 @@ export const readFailed = {
 } as const;
 
 /** Whether the app can prepare cards for a note type, and if not, why. */
-export type NoteTypeStatus =
-  'built-in' | 'unsupported' | 'mapped' | 'stale' | 'unmapped';
+export type NoteTypeStatus = 'unsupported' | 'mapped' | 'stale' | 'unmapped';
 
 export const statusLabels: Record<NoteTypeStatus, string> = {
-  'built-in': 'Built in',
   unsupported: 'Not supported',
   mapped: 'Structure saved',
   stale: 'Changed in Anki – review',
@@ -55,23 +53,18 @@ export type ImportChoice = {
   mapping: Mapping | null;
 };
 
-/**
- * Every note type of the collection except the app's earlier English Coach
- * type (removed in AV-065). Only a structure that matches Anki today can be used.
- */
+/** Every note type of the collection; only a structure that matches Anki today can be used. */
 export function importChoices(
   list: NoteTypeList,
   mappings: readonly Mapping[],
 ): ImportChoice[] {
-  return list.noteTypes
-    .filter((noteType) => noteType.support !== 'built-in')
-    .map((noteType) => {
-      const state = mappingState(mappings, list.profile, noteType);
-      return {
-        noteTypeId: noteType.id,
-        name: noteType.name,
-        status: statusOf(noteType, state),
-        mapping: state.current,
-      };
-    });
+  return list.noteTypes.map((noteType) => {
+    const state = mappingState(mappings, list.profile, noteType);
+    return {
+      noteTypeId: noteType.id,
+      name: noteType.name,
+      status: statusOf(noteType, state),
+      mapping: state.current,
+    };
+  });
 }

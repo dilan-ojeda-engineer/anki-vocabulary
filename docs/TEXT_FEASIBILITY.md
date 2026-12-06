@@ -26,6 +26,8 @@ Remove-Variable groqCredential
 
 Use a fresh terminal, or load that user-scoped variable into the current process without printing it. Windows PowerShell 5 users can use `Read-Host -AsSecureString` and their normal secret-management tooling instead.
 
+Since AV-065 (December 6, 2026) the text experiment, its build config, and the `experiment:text` script are removed with English Coach; the commands below are history and can be recovered from Git history.
+
 ```powershell
 npm run experiment:text
 # Offline plan only; no API request and no key required.

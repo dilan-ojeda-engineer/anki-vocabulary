@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import type { ImportRequest } from '../../shared/card-import';
 
-export type ImportFormat = ImportRequest['format'];
+import type { ImportFormat } from '../../shared/card-import';
 
 function formatForFile(name: string): ImportFormat {
   const extension = name.toLowerCase().split('.').pop();

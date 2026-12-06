@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { SpeechFailure } from './audio-cache';
 import type { SpeechProvider } from './audio-cache';
-import type { AudioAllowance } from './audio-service';
+
+/** What the speech account reports about its allowance. */
+export type AudioAllowance = {
+  tier: string;
+  used: number;
+  limit: number;
+  canExtend: boolean;
+};
 
 export class SpeechAllowanceError extends Error {
   constructor(

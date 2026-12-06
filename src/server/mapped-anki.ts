@@ -2,9 +2,24 @@ import { createHash } from 'node:crypto';
 import { textFields } from '../shared/mappings';
 import type { MappedFields } from '../shared/mapped-cards';
 import type { Mapping } from '../shared/mappings';
-import { escapeAnki } from './anki-template';
 import type { NoteTypeDetail } from './note-type-service';
 import { renderTemplate, rendersContent } from './template-render';
+
+// One table of HTML entities. '&' comes first so escaping never re-escapes.
+const entityPairs = [
+  ['&', '&amp;'],
+  ['<', '&lt;'],
+  ['>', '&gt;'],
+  ['"', '&quot;'],
+  ["'", '&#39;'],
+  ['[', '&#91;'],
+  [']', '&#93;'],
+] as const;
+/** Anki field text is HTML: escape it, and keep line breaks as <br>. */
+export const escapeAnki = (text: string) =>
+  entityPairs
+    .reduce((html, [char, entity]) => html.replaceAll(char, entity), text)
+    .replaceAll('\n', '<br>');
 
 /**
  * The reviewed content (MAPPED_NOTE_TYPES.md): profile version, mapping ID,

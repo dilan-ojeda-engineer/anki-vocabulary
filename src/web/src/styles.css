@@ -270,28 +270,6 @@ button[aria-disabled='true']:not(.chip-button) {
   margin: 18px 0;
 }
 
-.update-editor {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-
-.update-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) 32px;
-  padding-left: var(--space-5);
-  color: var(--color-success-text);
-  font-weight: var(--font-weight-label);
-}
-
-.review-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 28px;
-}
-
 .card-side {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-medium);
@@ -869,30 +847,6 @@ h3 {
   padding: 9px 12px;
 }
 
-/* In Anki: the note list beside the open note's update flow. */
-.note-workspace {
-  display: grid;
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-  margin-top: var(--space-4);
-}
-
-/* Keeps the detail in the wide column even before any notes are listed. */
-.note-detail {
-  grid-column: -2 / -1;
-  min-width: 0;
-}
-
-@media (max-width: 1100px) {
-  .note-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .note-detail {
-    grid-column: auto;
-  }
-}
-
 /* Settings: category links and read-only facts. */
 .settings-nav ul {
   display: flex;
@@ -1153,9 +1107,6 @@ button.inverse:not(:disabled) {
   .section-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .review-grid {
-    grid-template-columns: 1fr;
   }
 }
 

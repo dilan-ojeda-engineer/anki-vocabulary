@@ -1,4 +1,4 @@
-import type { ImportRequest } from '../shared/card-import';
+import type { ImportFormat } from '../shared/card-import';
 import { rowError, splitCards, splitDelimited } from './delimited-text';
 
 /** One card as read from the input, keyed by field name, before the structure check. */
@@ -15,7 +15,7 @@ export type MappedImportItem = {
  * no cards) throws.
  */
 export function mappedImportItems(
-  format: ImportRequest['format'],
+  format: ImportFormat,
   text: string,
   fieldNames: readonly string[],
 ): MappedImportItem[] {

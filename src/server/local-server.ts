@@ -10,8 +10,6 @@ import { randomUUID } from 'node:crypto';
 import { createServer as createViteServer } from 'vite';
 import { readAnkiStatus } from './anki-status';
 import type { AnkiConnectClient } from '../integrations/anki/client';
-import { DeliveryService } from './delivery-service';
-import { NoteUpdateService } from './note-update-service';
 import { NoteTypeService } from './note-type-service';
 import { NoteTypePreviewService } from './note-type-preview';
 import { MappingService } from './mapping-service';
@@ -23,8 +21,6 @@ import { MappedUpdateService } from './mapped-update-service';
 import { closeDatabase } from './database';
 import { PreferencesStore } from './preferences';
 import { createApiHandler } from './http';
-import { WorkspaceStore } from './workspace';
-import { AudioService } from './audio-service';
 import type { SpeechSettingsService } from './speech-settings';
 
 const host = '127.0.0.1';
@@ -54,26 +50,6 @@ async function readAppVersion(): Promise<string> {
 /** Builds the services and serves the API and React UI on loopback only. */
 export async function startLocalWebServer(options: LocalWebServerOptions) {
   const { anki, dataDirectory, speechSettings } = options;
-  const workspace = new WorkspaceStore(dataDirectory);
-  const audio = new AudioService(
-    resolve(dataDirectory, 'audio'),
-    workspace,
-    () => speechSettings.provider(),
-    () => speechSettings.readAllowance(),
-  );
-  const delivery = new DeliveryService(
-    resolve(dataDirectory, 'delivery'),
-    workspace,
-    audio,
-    anki,
-  );
-  const notes = new NoteUpdateService(
-    resolve(dataDirectory, 'delivery'),
-    delivery,
-    workspace,
-    audio,
-    anki,
-  );
   const noteTypes = new NoteTypeService(anki);
   const preview = new NoteTypePreviewService(noteTypes);
   const mappings = new MappingService(dataDirectory, noteTypes);
@@ -99,11 +75,7 @@ export async function startLocalWebServer(options: LocalWebServerOptions) {
     expectedHosts,
     expectedOrigins,
     readStatus: () => readAnkiStatus(anki),
-    workspace,
-    audio,
     speechSettings,
-    delivery,
-    notes,
     noteTypes: { noteTypes, preview, mappings },
     preferences: new PreferencesStore(dataDirectory),
     mappedCards: {

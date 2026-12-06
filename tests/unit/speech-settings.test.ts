@@ -13,7 +13,7 @@ import type { SecretProtection } from '../../src/server/credential-store';
 import { SpeechSettingsService } from '../../src/server/speech-settings';
 import { SpeechAllowanceError } from '../../src/server/elevenlabs';
 import { createApiHandler } from '../../src/server/http';
-import type { AudioAllowance } from '../../src/server/audio-service';
+import type { AudioAllowance } from '../../src/server/elevenlabs';
 import { removeFolder } from '../helpers/temp';
 
 const key = 'fake_private_fixture_key_123';

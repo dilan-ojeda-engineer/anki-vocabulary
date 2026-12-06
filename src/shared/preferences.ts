@@ -1,6 +1,5 @@
 import { z } from 'zod';
-
-const importFormatSchema = z.enum(['paste', 'json', 'csv', 'tsv']);
+import { importFormatSchema } from './card-import';
 
 /** Saved preferences. Never secrets, and never an authorization to send. */
 export const preferencesSchema = z.strictObject({

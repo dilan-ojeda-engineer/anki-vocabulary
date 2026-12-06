@@ -18,21 +18,9 @@ export function fakeAnki() {
     lost: 'none' as 'none' | 'before' | 'after',
     lostUpdate: 'none' as 'none' | 'before' | 'after',
     updateCount: 0,
-    patches: [] as Record<string, string>[],
-    cardFlags: 0,
-    studied: false,
-    changeCardOnUpdate: false,
-    updateAvailable: true,
-    editorConflictOnUpdate: false,
-    duplicates: false,
     unavailable: false,
-    disconnectDuringMedia: false,
     /** Note types in creation order; ids start at 10. */
     models: [] as Record<string, unknown>[],
-    /** The most recently created note type. */
-    get model(): Record<string, unknown> | null {
-      return this.models.at(-1) ?? null;
-    },
     notes: [] as FakeNote[],
     media: new Map<string, string>(),
     operations: new Map<string, unknown>(),
@@ -75,12 +63,10 @@ export function fakeAnki() {
             'decks.list',
             'noteTypes.list',
             'noteTypes.get',
-            'noteTypes.create',
             'notes.search',
             'notes.get',
             'notes.create',
-            ...(state.updateAvailable ? ['notes.update'] : []),
-            'cards.get',
+            'notes.update',
             'media.get',
             'media.store',
             'operations.get',
@@ -111,20 +97,6 @@ export function fakeAnki() {
         result = state.models.find((model) => model.id === id) ?? null;
         break;
       }
-      case 'noteTypes.create': {
-        const model: Record<string, unknown> = {
-          ...params,
-          id: String(10 + state.models.length),
-          templates: (params.templates as object[]).map((template) => ({
-            ...template,
-            deck: null,
-          })),
-        };
-        delete model.session;
-        state.models.push(model);
-        result = model;
-        break;
-      }
       case 'notes.search': {
         const tagged = /^"note:((?:[^"\\]|\\.)*)" tag:(\S+)$/.exec(
           String(params.query),
@@ -150,17 +122,7 @@ export function fakeAnki() {
           };
           break;
         }
-        const source = String(params.query).slice('AvSourceId:'.length);
-        const found = state.notes.filter(
-          (note) => note.fields.AvSourceId === source,
-        );
-        result = {
-          ids:
-            state.duplicates && found[0]
-              ? [found[0].id, found[0].id]
-              : found.map((note) => note.id),
-          nextCursor: null,
-        };
+        result = { ids: [], nextCursor: null };
         break;
       }
       case 'notes.get':
@@ -212,38 +174,7 @@ export function fakeAnki() {
         result = { noteId: id, cardIds };
         break;
       }
-      case 'cards.get': {
-        const note = state.notes.find((note) =>
-          note.cardIds.includes(String(params.id)),
-        )!;
-        result = {
-          id: params.id,
-          noteId: note.id,
-          deck: { id: '2', name: 'English::Test' },
-          homeDeck: null,
-          templateIndex: 0,
-          flags: state.cardFlags,
-          modifiedAt: 'now',
-          scheduling: {
-            type: state.studied ? 'review' : 'new',
-            queue: state.studied ? 'review' : 'new',
-            due: state.studied
-              ? { kind: 'day', day: 42 }
-              : { kind: 'position', position: 1 },
-            intervalDays: state.studied ? 17 : 0,
-            learningIntervalSeconds: null,
-            remainingSteps: 0,
-            repetitions: state.studied ? 5 : 0,
-            lapses: 0,
-            sm2EasePermille: 2500,
-            fsrsMemory: null,
-            desiredRetention: null,
-          },
-        };
-        break;
-      }
       case 'notes.update': {
-        if (state.editorConflictOnUpdate) return failure('editorConflict');
         const lost = state.lostUpdate;
         state.lostUpdate = 'none';
         if (lost === 'before')
@@ -253,11 +184,9 @@ export function fakeAnki() {
         const patch = z
           .object({ fields: z.record(z.string(), z.string()) })
           .parse(params.patch);
-        state.patches.push(patch.fields);
         state.updateCount++;
         Object.assign(note.fields, patch.fields);
         note.modifiedAt = `update-${state.updateCount}`;
-        if (state.changeCardOnUpdate) state.cardFlags++;
         if (lost === 'after')
           throw new Error('response lost after update commit');
         result = note;
@@ -276,10 +205,6 @@ export function fakeAnki() {
         if (state.media.has(filename)) return failure('conflict');
         const data = z.object({ data: z.string() }).parse(params.source).data;
         state.media.set(filename, data);
-        if (state.disconnectDuringMedia) {
-          state.disconnectDuringMedia = false;
-          state.unavailable = true;
-        }
         const operationId = `op${state.operations.size}`;
         state.operations.set(operationId, {
           filename,

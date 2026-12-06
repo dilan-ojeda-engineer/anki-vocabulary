@@ -4,14 +4,14 @@
 
 - Implement the task explicitly assigned by the user, normally an `AV-...` ID. Do not choose or start the next backlog task automatically. Ordinary questions and documentation requests need no invented task ID.
 - Read that task's scope, dependencies, and acceptance criteria in [docs/BACKLOG.md](docs/BACKLOG.md), or the linked live issue once a tracker is adopted. If issue and document disagree, identify the conflict and follow the user's current authorized direction.
-- Read only the relevant specifications and code. Use [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the local web layers, dependency rules, and where new code goes, [docs/PROJECT.md](docs/PROJECT.md) for product scope and the earlier Electron design, [docs/CARD_SPEC.md](docs/CARD_SPEC.md) for English Coach, and [docs/PROTOTYPE_PLAN.md](docs/PROTOTYPE_PLAN.md) / [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) for prototype evidence. Do not reread every document before each edit.
+- Read only the relevant specifications and code. Use [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the local web layers, dependency rules, and where new code goes, [docs/PROJECT.md](docs/PROJECT.md) for product scope and the earlier Electron design, [docs/MAPPED_NOTE_TYPES.md](docs/MAPPED_NOTE_TYPES.md) for note types and their structures, and [docs/PROTOTYPE_PLAN.md](docs/PROTOTYPE_PLAN.md) / [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) for prototype evidence. Do not reread every document before each edit.
 - Check prerequisites against actual files/results, not the existence of a backlog row. Use agreed fixtures or perform independent in-scope work when possible; report missing dependencies rather than claiming integration works.
 - Explain intended material changes before editing, then proceed within the authorized scope. Ask for clarification only when a missing decision prevents safe progress; do not require repeated approval for already authorized work.
 
 ## Quick reference
 
 - Environment: Windows, PowerShell, Node.js 26.13.0 and npm 11.20.0 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
-- Layout: `src/server` local web server and services; `src/web` React local web UI; `src/shared` contracts and schemas; `src/integrations` Anki and provider clients; `src/profiles` card profiles; `src/main`, `src/preload`, `src/renderer` the earlier Electron shell. Tests are in `tests/unit`, `tests/e2e` (Electron only), `tests/e2e-web` (local web browser tests), and `tests/fixtures`.
+- Layout: `src/server` local web server and services; `src/web` React local web UI; `src/shared` contracts and schemas; `src/integrations` Anki and provider clients; `src/main`, `src/preload`, `src/renderer` the earlier Electron shell. Tests are in `tests/unit`, `tests/e2e` (Electron only), `tests/e2e-web` (local web browser tests), and `tests/fixtures`.
 - Checks: `npm run check` runs typecheck, lint (including layer boundaries, async safety, and size limits), format check, unit tests with a coverage floor, and both builds; CI runs it plus `npm run test:e2e` and `npm run test:e2e:web` (local web browser tests with fake Anki and speech; run it after UI changes). Single steps: `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`.
 - Run: `npm run dev:web` serves the local web app on `127.0.0.1:43110`. `npm run dev:web:sandbox` serves it on `127.0.0.1:43120` with disposable data in `.tools/web-sandbox` and no speech key; use it for checks and previews. `npm run anki:test` opens the real Anki app with the disposable collection in `.tools/anki-av004` (close Anki first).
 - Claude Code workflow: `/implement AV-ID`, `/review`, and `/resume AV-ID` (in `.claude/commands`). Project hooks format edited files with Prettier and run typecheck and lint before a turn that changed `src` or `tests` ends.
@@ -21,7 +21,7 @@
 
 - Prefer the simplest design that meets the acceptance criteria. When principles conflict, KISS and YAGNI win: add no abstraction, option, file, or extension point the current task does not need.
 - Give each module one responsibility: a service owns one concern (store, audio, delivery), a React component owns one part of the screen. Keep data access out of components and UI concerns out of services.
-- Extend through profiles and adapter interfaces, not scattered `if` checks on a profile or provider name.
+- Extend through note type structures and adapter interfaces, not scattered `if` checks on a note type or provider name.
 - Pass dependencies in through constructors or parameters so tests can use fakes. Fakes and real adapters must honor the same contract and pass the same contract tests.
 - Keep interfaces narrow: the browser receives typed commands, and functions receive only the data they use.
 - Prefer plain functions and data over classes, generics, and inheritance unless they clearly reduce complexity.
@@ -32,8 +32,7 @@
 
 - Keep custom application code in strict TypeScript, React UI in `.tsx`, and styling in CSS. Piper is an external speech dependency, not a Python application backend.
 - Preserve the renderer/preload/main/worker separation: React receives typed application commands and has no direct database, Node, filesystem, or decrypted-key access. Validate process boundaries and provider output at runtime.
-- Keep profiles, approval, jobs, providers, and delivery modular. Implement only the assigned phase; preserve future web/custom-profile boundaries without adding their infrastructure/editor now.
-- Preserve the archived user prompt. English Coach fields/headings belong to that profile, not every future profile.
+- Keep note types, approval, jobs, providers, and delivery modular. Implement only the assigned phase; preserve future web/custom-profile boundaries without adding their infrastructure/editor now.
 - Enforce exact-revision approval outside the UI before audio or Anki delivery. Content edits clear approval; reuse audio only on exact valid cache matches.
 - Persist stable source-note identity and per-item delivery receipts. Reconcile ambiguous Anki creation before retrying; update studied notes without deleting/recreating them. Block unresolved collection or cross-mode identity reuse.
 - Keep credentials out of Git, logs, learning cards, and backups. Use fake providers in ordinary tests and disposable Anki profiles for integration work. Real provider calls use the account owner's authorized free allowance; no silent paid/provider fallback.

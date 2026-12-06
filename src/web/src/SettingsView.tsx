@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { ImportRequest, Workspace } from '../../shared/card-import';
+import type { ImportFormat } from '../../shared/card-import';
 import type { AppInfo } from '../../shared/local-web';
-import type { DeliveryItem } from '../../shared/delivery';
-import { getAppInfo, getDeliveryStatus } from './api';
+import type { MappedDeliveryItem } from '../../shared/mapped-delivery';
+import type { MappedWorkspace } from '../../shared/mapped-cards';
+import { getAppInfo, getMappedDeliveryStatus } from './api';
 import { isApproved } from './cardStatus';
 import { ClearSentCards } from './ClearSentCards';
 import { ConnectionSettings } from './ConnectionSettings';
@@ -19,7 +20,7 @@ const categories = [
   { id: 'about-heading', label: 'About' },
 ];
 
-const formatLabels: Record<ImportRequest['format'], string> = {
+const formatLabels: Record<ImportFormat, string> = {
   paste: 'Official card text',
   json: 'JSON array',
   csv: 'CSV',
@@ -29,7 +30,7 @@ const formatLabels: Record<ImportRequest['format'], string> = {
 /** App facts and receipts, read whenever Settings is shown. */
 function useSettingsData(active: boolean) {
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [receipts, setReceipts] = useState<DeliveryItem[] | null>(null);
+  const [receipts, setReceipts] = useState<MappedDeliveryItem[] | null>(null);
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -40,7 +41,7 @@ function useSettingsData(active: boolean) {
       .catch(() => {
         /* Shown as unavailable below. */
       });
-    void getDeliveryStatus()
+    void getMappedDeliveryStatus()
       .then((value) => {
         if (current) setReceipts(value.items);
       })
@@ -67,7 +68,7 @@ function CardsSettings() {
           value={format}
           aria-describedby="default-format-help"
           onChange={(event) => {
-            const next = event.target.value as ImportRequest['format'];
+            const next = event.target.value as ImportFormat;
             setFormat(next);
             saveImportFormat(next);
           }}
@@ -105,8 +106,8 @@ function DataSettings({
   onCardsCleared,
 }: {
   info: AppInfo | null;
-  workspace: Workspace | null;
-  receipts: DeliveryItem[] | null;
+  workspace: MappedWorkspace | null;
+  receipts: MappedDeliveryItem[] | null;
   active: boolean;
   onCardsCleared: () => void;
 }) {
@@ -114,8 +115,8 @@ function DataSettings({
   const sent = receipts
     ? new Set(
         receipts
-          .filter((item) => item.state === 'complete' && item.intent !== 'omit')
-          .map((item) => item.id),
+          .filter((item) => item.state === 'complete')
+          .map((item) => item.cardId),
       ).size
     : null;
   return (
@@ -199,7 +200,6 @@ export function SettingsView({
   active,
   detail,
   loading,
-  blocked,
   onReconnect,
   onSpeechChanged,
   onCardsCleared,
@@ -208,11 +208,10 @@ export function SettingsView({
   active: boolean;
   detail: Notice;
   loading: boolean;
-  blocked: boolean;
   onReconnect: () => void;
   onSpeechChanged: () => void;
   onCardsCleared: () => void;
-  workspace: Workspace | null;
+  workspace: MappedWorkspace | null;
 }) {
   const { info, receipts } = useSettingsData(active);
   return (
@@ -240,7 +239,6 @@ export function SettingsView({
         detail={detail}
         ankiEndpoint={info?.ankiEndpoint ?? null}
         loading={loading}
-        blocked={blocked}
         onReconnect={onReconnect}
       />
       <SpeechSettings onChanged={onSpeechChanged} />

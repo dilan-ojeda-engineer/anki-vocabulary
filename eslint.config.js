@@ -82,19 +82,10 @@ export default tseslint.config(
       'src/experiments/**',
       'src/integrations/anki/reconcile.ts',
       'src/server/audio-cache.ts',
-      'src/server/audio-service.ts',
-      'src/server/card-import.ts',
-      'src/server/delivery-service.ts',
       'src/server/elevenlabs.ts',
       'src/server/http.ts',
-      'src/server/note-update-service.ts',
-      'src/server/workspace.ts',
       'src/shared/contracts/profile.ts',
-      'src/web/src/AudioSelection.tsx',
-      'src/web/src/CardReview.tsx',
-      'src/web/src/ExistingNotesPanel.tsx',
       'src/web/src/SpeechSettings.tsx',
-      'src/web/src/UpdateAudio.tsx',
       'src/web/src/api.ts',
     ],
     rules: {
@@ -118,10 +109,10 @@ export default tseslint.config(
     }),
   },
   {
-    files: ['src/shared/**/*.ts', 'src/profiles/**/*.ts'],
+    files: ['src/shared/**/*.ts'],
     rules: restrict(node, desktop, server, integrations, web, {
       group: ['vite'],
-      message: 'Shared contracts and profiles must stay free of build tools.',
+      message: 'Shared contracts must stay free of build tools.',
     }),
   },
   {

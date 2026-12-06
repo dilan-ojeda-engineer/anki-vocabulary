@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LocalWebStatus } from '../../shared/local-web';
-import type { Workspace } from '../../shared/card-import';
-import { getLocalWebStatus, getWorkspace } from './api';
+import { getLocalWebStatus } from './api';
 import { AppHeader } from './AppHeader';
 import { CardWorkspace } from './CardWorkspace';
-import { DeliveryReceipts } from './DeliveryReceipts';
-import { ExistingNotesPanel } from './ExistingNotesPanel';
 import { ImportPanel } from './ImportPanel';
 import { NavigationRail } from './NavigationRail';
 import { NoteTypesView } from './NoteTypesView';
@@ -79,10 +76,7 @@ export function App() {
   const [selectedDeckId, setSelectedDeckId] = useState('');
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [audioRefreshVersion, setAudioRefreshVersion] = useState(0);
-  const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
-  const [updateNavigationBlocked, setUpdateNavigationBlocked] = useState(false);
   const [cardDirty, setCardDirty] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importNotice, setImportNotice] = useState<Notice | null>(null);
@@ -95,19 +89,17 @@ export function App() {
   const mapped = useMappedCards();
 
   const refresh = useCallback(async () => {
-    if (updateNavigationBlocked) return;
     setLoading(true);
     setFailed(false);
     try {
       setStatus(await getLocalWebStatus());
       setSelectedDeckId('');
-      setEditingDeckId(null);
     } catch {
       setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [updateNavigationBlocked]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,36 +119,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void getWorkspace()
-      .then((data) => {
-        if (!cancelled) setWorkspace(data);
-      })
-      .catch(() => {
-        /* In Anki shows Loading workspace… until a retry succeeds. */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (navigation.focusId)
       document.getElementById(navigation.focusId)?.focus();
   }, [navigation]);
 
-  // The English Coach workspace is read only by In Anki and Settings until AV-065/AV-066.
-  async function retryWorkspace() {
-    try {
-      setWorkspace(await getWorkspace());
-    } catch {
-      /* Kept as it was; In Anki keeps its last copy. */
-    }
-  }
-
-  const navigationBlocked = cardDirty || updateNavigationBlocked;
   function navigate(next: View, focusId = `${next}-view-heading`) {
-    if (navigationBlocked) return;
+    if (cardDirty) return;
     // The import notice belongs to the moment after saving.
     setImportNotice(null);
     setNavigation({ view: next, focusId });
@@ -168,8 +136,6 @@ export function App() {
   const ankiConnected = loading || failed ? null : anki?.status === 'connected';
   const deckId = ankiConnected ? selectedDeckId : '';
   const { chip, detail } = connectionNotices(status, loading, failed);
-  const noteOpenForUpdate =
-    editingDeckId !== null && editingDeckId === selectedDeckId;
 
   return (
     <div className="app-shell">
@@ -180,19 +146,15 @@ export function App() {
         onOpenConnection={() => navigate('settings', 'connection-heading')}
         decks={anki?.status === 'connected' ? anki.decks : null}
         selectedDeckId={selectedDeckId}
-        onSelectDeck={(id) => {
-          setSelectedDeckId(id);
-          setEditingDeckId(null);
-        }}
-        deckLocked={updateNavigationBlocked}
+        onSelectDeck={setSelectedDeckId}
         // Not navigate(): the panel, not a view heading, takes focus.
         onImport={() => {
-          if (navigationBlocked) return;
+          if (cardDirty) return;
           setNavigation({ view: 'cards', focusId: null });
           setImportNotice(null);
           setImportOpen(true);
         }}
-        navigationBlocked={navigationBlocked}
+        navigationBlocked={cardDirty}
       />
       <ImportPanel
         open={importOpen}
@@ -213,7 +175,7 @@ export function App() {
           view={view}
           onNavigate={(next) => navigate(next)}
           blockedReason={
-            navigationBlocked
+            cardDirty
               ? 'Save or discard your edits before switching views.'
               : null
           }
@@ -227,16 +189,9 @@ export function App() {
                 failed={mapped.failed}
                 onRetry={() => void mapped.reload()}
               />
-              {noteOpenForUpdate ? (
-                <p className="status">
-                  A delivered note is open for updating in In Anki. Finish or
-                  close it there to review pending cards.
-                </p>
-              ) : null}
             </div>
             {mapped.workspace ? (
-              /* Stays mounted while a note is open, so a running batch or send continues. */
-              <div className="workspace-frame" hidden={noteOpenForUpdate}>
+              <div className="workspace-frame">
                 <CardWorkspace
                   workspace={mapped.workspace}
                   mappings={mapped.mappings}
@@ -245,7 +200,7 @@ export function App() {
                   onAudioChanged={bumpAudio}
                   onDirtyChange={setCardDirty}
                   dirty={cardDirty}
-                  active={view === 'cards' && !noteOpenForUpdate}
+                  active={view === 'cards'}
                   deckId={deckId}
                   ankiConnected={ankiConnected}
                 />
@@ -262,28 +217,7 @@ export function App() {
           </div>
 
           <div className="view" hidden={view !== 'anki'}>
-            {workspace ? (
-              <ExistingNotesPanel
-                key={selectedDeckId}
-                ankiConnected={ankiConnected}
-                workspace={workspace}
-                deckId={deckId}
-                onChange={setWorkspace}
-                onEditing={(editing) =>
-                  setEditingDeckId(editing ? selectedDeckId : null)
-                }
-                audioRefreshVersion={audioRefreshVersion}
-                onAudioChanged={bumpAudio}
-                onNavigationBlocked={setUpdateNavigationBlocked}
-              />
-            ) : (
-              <p>Loading workspace…</p>
-            )}
-            <MappedNotesPanel
-              available={mapped.available}
-              ankiConnected={ankiConnected}
-            />
-            <DeliveryReceipts active={view === 'anki'} />
+            <MappedNotesPanel ankiConnected={ankiConnected} />
           </div>
 
           <div className="view" hidden={view !== 'settings'}>
@@ -291,14 +225,10 @@ export function App() {
               active={view === 'settings'}
               detail={detail}
               loading={loading}
-              blocked={updateNavigationBlocked}
               onReconnect={() => void refresh()}
               onSpeechChanged={bumpAudio}
-              onCardsCleared={() => {
-                void retryWorkspace();
-                void mapped.reload();
-              }}
-              workspace={workspace}
+              onCardsCleared={() => void mapped.reload()}
+              workspace={mapped.workspace}
             />
           </div>
         </main>

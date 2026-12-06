@@ -14,9 +14,9 @@ import {
   previewMappedImport,
   saveMappedImport,
 } from './api';
-import { ImportPreviewList } from './ImportCards';
+import { ImportPreviewList } from './ImportPreviewList';
 import { ImportSource } from './ImportSource';
-import type { ImportFormat } from './ImportSource';
+import type { ImportFormat } from '../../shared/card-import';
 import { readImportFormat } from './preferences';
 import { DisabledReason, StatusMessage } from './StatusMessage';
 

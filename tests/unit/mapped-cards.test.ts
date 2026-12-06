@@ -232,7 +232,7 @@ it('saves only valid entries with their profile and mapping, and survives a rest
   expect(mappedCardLabel(world.mapping, card.fields)).toBe('resilient');
   const restarted = new MappedCardStore(world.directory, world.mappings);
   expect((await restarted.read()).cards).toEqual(saved.cards);
-  // Stored in the database, next to English Coach cards but apart from them.
+  // Stored in the database.
   expect(
     sql(world.directory, 'SELECT kind, structure_id, target FROM cards'),
   ).toEqual([

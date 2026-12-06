@@ -21,21 +21,19 @@ export type StoredRecord = ClipRecord & {
 
 /** Every clip record of note-type cards, oldest first; a malformed row fails closed. */
 export function readRecords(dataDirectory: string): StoredRecord[] {
-  return withDatabase(dataDirectory, (db) => readClips(db, 'note-type')).map(
-    (clip) => ({
-      text: clip.text,
-      ...recordSchema.parse({
-        cardId: clip.cardId,
-        revision: clip.revision,
-        contentHash: clip.contentHash,
-        placementId: clip.placementId,
-        requestKey: clip.requestKey,
-        artifactKey: clip.artifactKey,
-        state: clip.state,
-        error: clip.error,
-      }),
+  return withDatabase(dataDirectory, readClips).map((clip) => ({
+    text: clip.text,
+    ...recordSchema.parse({
+      cardId: clip.cardId,
+      revision: clip.revision,
+      contentHash: clip.contentHash,
+      placementId: clip.placementId,
+      requestKey: clip.requestKey,
+      artifactKey: clip.artifactKey,
+      state: clip.state,
+      error: clip.error,
     }),
-  );
+  }));
 }
 
 /** The newest record of this clip for the card's exact revision and current voice. */

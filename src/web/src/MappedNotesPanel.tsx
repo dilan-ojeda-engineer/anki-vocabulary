@@ -69,11 +69,8 @@ function NoteRow({
 
 /** Delivered notes of mapped note types, updated in place from their cards. */
 export function MappedNotesPanel({
-  available,
   ankiConnected,
 }: {
-  /** Shown once a note type is mapped or mapped cards exist. */
-  available: boolean;
   ankiConnected: boolean | null;
 }) {
   const [notes, setNotes] = useState<MappedNote[] | null>(null);
@@ -94,7 +91,6 @@ export function MappedNotesPanel({
   }
   const load = () => run(async () => setNotes((await listMappedNotes()).notes));
 
-  if (!available) return null;
   return (
     <section aria-labelledby="mapped-notes-heading">
       <div className="section-heading">

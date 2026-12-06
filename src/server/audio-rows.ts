@@ -146,20 +146,17 @@ export type ClipRecord = {
   error: string | null;
 };
 
-/** Every clip record of one card kind, oldest first, with text and voice from its audio file. */
-export function readClips(
-  db: Database,
-  kind: 'english-coach' | 'note-type',
-): ClipRecord[] {
+/** Every clip record of the note-type cards, oldest first, with text and voice from its audio file. */
+export function readClips(db: Database): ClipRecord[] {
   const rows = db
     .prepare(
       `SELECT audio_clips.*, audio_files.text AS file_text, audio_files.voice_id
        FROM audio_clips
-       JOIN cards ON cards.id = audio_clips.card_id AND cards.kind = ?
+       JOIN cards ON cards.id = audio_clips.card_id AND cards.kind = 'note-type'
        LEFT JOIN audio_files ON audio_files.key = audio_clips.audio_key
        ORDER BY audio_clips.id`,
     )
-    .all(kind) as Record<string, unknown>[];
+    .all() as Record<string, unknown>[];
   const voices = new Map<string, SpeechConfiguration | null>();
   const voice = (id: unknown) => {
     if (typeof id !== 'string') return null;

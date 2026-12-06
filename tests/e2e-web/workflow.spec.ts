@@ -1,30 +1,22 @@
 import { expect, test } from './fixtures';
 import {
-  openView,
   approveCurrentCard,
   batchBar,
   definitionBox,
-  deliverOneCard,
   deliveryArea,
   editedMeaning,
   editFields,
   fixtureCards,
   generateQueuedAudio,
   importApprovedCard,
-  openDeliveredNote,
   refreshAnkiConnection,
   prepareDelivery,
-  prepareMeaningUpdate,
   previewDelivery,
   previewImport,
   reviewArea,
 } from './steps';
 
 test.use({ wordSentence: true });
-
-// English Coach notes can no longer be imported; In Anki's note update is
-// replaced for every note type in AV-066 on this branch.
-const englishCoachUpdate = test.fixme;
 
 test('import previews every entry and saves only the valid ones', async ({
   page,
@@ -172,104 +164,6 @@ test('delivery needs an explicit confirmation and a lost response is reconciled 
   ]);
   expect(world.anki.calls).not.toContain('notes.update');
 });
-
-englishCoachUpdate(
-  'In Anki lists delivered notes with search and shows delivery receipts',
-  async ({ page }) => {
-    await deliverOneCard(page);
-    await openView(page, 'In Anki');
-    const receipts = page.getByRole('region', { name: 'Delivery receipts' });
-    await expect(
-      receipts.getByText('awkward · revision 1 · create · complete'),
-    ).toBeVisible();
-
-    const area = page.getByRole('region', {
-      name: 'Update existing Anki notes',
-    });
-    await area
-      .getByRole('button', { name: 'Load supported notes from deck' })
-      .click();
-    const search = area.getByRole('searchbox', { name: 'Search notes' });
-    await search.fill('nothing like this');
-    await expect(area.getByText('No notes match.')).toBeVisible();
-    await search.fill('awk');
-    const row = area.getByRole('button', { name: 'Load awkward' });
-    await row.click();
-    await expect(
-      area.getByRole('heading', { name: 'Loaded: awkward' }),
-    ).toBeVisible();
-    await expect(row).toHaveAttribute('aria-current', 'true');
-  },
-);
-
-englishCoachUpdate(
-  'a delivered note is loaded and updated in place',
-  async ({ page, world }) => {
-    await deliverOneCard(page);
-    const { area, preview } = await prepareMeaningUpdate(page);
-    await expect(
-      preview.getByText(/1 text field and 0 audio clips change/),
-    ).toBeVisible();
-    const update = preview.getByRole('button', { name: 'Update in Anki' });
-    await expect(update).toBeDisabled();
-
-    await preview
-      .getByRole('checkbox', { name: /I reviewed the changes/ })
-      .check();
-    await update.click();
-    await expect(area.getByRole('alert')).toContainText('verified in place');
-    expect(world.anki.notes).toHaveLength(1);
-    expect(world.anki.notes[0]!.id).toBe('100');
-    expect(world.anki.notes[0]!.fields.Meaning).toBe(editedMeaning);
-    expect(world.anki.updateCount).toBe(1);
-  },
-);
-
-englishCoachUpdate(
-  'a partial audio failure while updating a note is not shown as success',
-  async ({ page, world }) => {
-    await deliverOneCard(page);
-    const area = await openDeliveredNote(page);
-    await area
-      .getByRole('textbox', { name: 'Example', exact: true })
-      .fill('There was a very awkward silence after his comment.');
-    await area.getByRole('button', { name: 'Save and continue' }).click();
-
-    const audio = area.getByRole('region', { name: '2. Prepare audio' });
-    await audio
-      .getByRole('button', { name: /^Generate audio for 1 changed sentence/ })
-      .click();
-    world.speech.failNext = 1;
-    await audio
-      .getByRole('button', { name: 'Confirm audio generation' })
-      .click();
-
-    const outcome = audio.getByText(/still needs audio/);
-    await expect(outcome).toBeVisible();
-    await expect(outcome).toHaveClass(/warning/);
-    await expect(audio.locator('.status.success')).toHaveCount(0);
-    expect(world.anki.updateCount).toBe(0);
-  },
-);
-
-englishCoachUpdate(
-  'an update blocked by an open Anki editor is reported and changes nothing',
-  async ({ page, world }) => {
-    await deliverOneCard(page);
-    const { area, preview } = await prepareMeaningUpdate(page);
-    await preview
-      .getByRole('checkbox', { name: /I reviewed the changes/ })
-      .check();
-
-    world.anki.editorConflictOnUpdate = true;
-    await preview.getByRole('button', { name: 'Update in Anki' }).click();
-    await expect(area.getByRole('alert')).toContainText(
-      'an affected editor is open',
-    );
-    expect(world.anki.updateCount).toBe(0);
-    expect(world.anki.notes[0]!.fields.Meaning).not.toBe(editedMeaning);
-  },
-);
 
 test('saved cards stay readable and sending explains why while Anki is unavailable', async ({
   page,

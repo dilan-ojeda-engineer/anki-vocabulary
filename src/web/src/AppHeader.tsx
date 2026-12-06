@@ -19,7 +19,6 @@ export function AppHeader({
   decks,
   selectedDeckId,
   onSelectDeck,
-  deckLocked,
   onImport,
   navigationBlocked,
 }: {
@@ -31,7 +30,6 @@ export function AppHeader({
   decks: readonly Deck[] | null;
   selectedDeckId: string;
   onSelectDeck: (deckId: string) => void;
-  deckLocked: boolean;
   onImport: () => void;
   navigationBlocked: boolean;
 }) {
@@ -70,7 +68,6 @@ export function AppHeader({
           <select
             aria-label="Destination deck"
             value={selectedDeckId}
-            disabled={deckLocked}
             onChange={(event) => {
               const deck = decks.find((item) => item.id === event.target.value);
               if (deck) {

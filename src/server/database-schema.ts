@@ -191,4 +191,20 @@ CREATE INDEX note_updates_by_card ON note_updates (card_id, created_at);
 ALTER TABLE note_updates
   ADD COLUMN structure_id TEXT REFERENCES note_type_structures (id);
 `,
+  // 3 (AV-065): English Coach leaves the app. Its cards, history, and the audio
+  // only its clips used are deleted; the kind check stays (a rebuild would be needed).
+  `
+DELETE FROM deliveries WHERE structure_id IS NULL;
+DELETE FROM note_updates WHERE structure_id IS NULL;
+CREATE TEMP TABLE english_coach_audio AS
+  SELECT DISTINCT audio_clips.audio_key AS key FROM audio_clips
+  JOIN cards ON cards.id = audio_clips.card_id
+  WHERE cards.kind = 'english-coach' AND audio_clips.audio_key IS NOT NULL;
+DELETE FROM cards WHERE kind = 'english-coach';
+DELETE FROM audio_files
+  WHERE key IN (SELECT key FROM english_coach_audio)
+    AND key NOT IN (SELECT audio_key FROM audio_clips WHERE audio_key IS NOT NULL);
+DROP TABLE english_coach_audio;
+DELETE FROM settings WHERE key = 'delivery.namespace.english-coach';
+`,
 ];

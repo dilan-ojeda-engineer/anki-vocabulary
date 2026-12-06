@@ -1,5 +1,7 @@
 # Card content specification
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. This specification of its card content is kept as a record and no longer describes the app. The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 **Version:** 0.6
 **Source:** User-supplied English-coach prompt.  
 **Status:** Content requirements recorded; front/back boundary and audio placement are proposed interpretations for review.

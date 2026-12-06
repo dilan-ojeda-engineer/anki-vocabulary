@@ -66,6 +66,14 @@ export const mappedCardUpdateSchema = z.strictObject({
 export const mappedCardDeleteSchema = z.strictObject({
   expectedRevision: z.number().int().positive(),
 });
+/** Clear sent cards is confirmed in the browser before it is sent. */
+export const mappedClearSchema = z.strictObject({ confirmed: z.literal(true) });
+export const mappedClearCountSchema = z.strictObject({
+  clearable: z.number().int().nonnegative(),
+});
+export const mappedClearResultSchema = z.strictObject({
+  cleared: z.number().int().nonnegative(),
+});
 export const mappedCardPreviewRequestSchema = z.strictObject({
   templateIndex: z.number().int().nonnegative().max(100),
 });

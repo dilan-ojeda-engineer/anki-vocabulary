@@ -1,5 +1,7 @@
 # AI generation, deck destinations, and customizable profiles
 
+> **History (December 6, 2026, AV-065):** English Coach was deleted from the app. This design, built around the English Coach profile, is kept as a record. The app now prepares cards only for the note types in your Anki collection ([USER_MANUAL.md](USER_MANUAL.md), [MAPPED_NOTE_TYPES.md](MAPPED_NOTE_TYPES.md)).
+
 **Version:** 0.1  
 **Date:** October 11, 2026  
 **Status:** Production workflow design. Separate [Anki feasibility](ANKI_FEASIBILITY.md) and [text-model feasibility](TEXT_FEASIBILITY.md) experiments have evidence; production worker/settings/UI integration remains unimplemented.

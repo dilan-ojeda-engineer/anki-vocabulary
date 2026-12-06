@@ -6,7 +6,7 @@ import {
   SpeechFailure,
 } from './audio-cache';
 import type { CachedAudio, SpeechProvider } from './audio-cache';
-import type { AudioAllowance } from './audio-service';
+import type { AudioAllowance } from './elevenlabs';
 import { insertClip } from './audio-rows';
 import { SerialQueue } from './serial-queue';
 import { dataRootOf, writeDatabase } from './database';

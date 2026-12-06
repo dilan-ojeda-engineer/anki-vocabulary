@@ -1,33 +1,9 @@
-import { z } from 'zod';
 import { appInfoSchema, localWebStatusSchema } from '../../shared/local-web';
 import type { AppInfo, LocalWebStatus } from '../../shared/local-web';
-import { importPreviewSchema, workspaceSchema } from '../../shared/card-import';
-import type {
-  ApproveCardRequest,
-  ImportRequest,
-  UpdateCardRequest,
-} from '../../shared/card-import';
-import type { AudioSelectionRequest } from '../../shared/audio-plan';
-import {
-  audioReviewSchema,
-  audioPreflightSchema,
-} from '../../shared/audio-generation';
-import type {
-  AudioBatchRequest,
-  AudioGenerateRequest,
-} from '../../shared/audio-generation';
-import { deliveryStatusSchema } from '../../shared/delivery';
+import { importPreviewSchema } from '../../shared/card-import';
+import type { ApproveCardRequest } from '../../shared/card-import';
 import { speechSettingsSchema } from '../../shared/speech-settings';
 import type { SpeechSettingsRequest } from '../../shared/speech-settings';
-import {
-  noteListSchema,
-  noteLoadedSchema,
-  noteUpdatePreviewSchema,
-  noteUpdateResultSchema,
-  noteUpdateStatusSchema,
-} from '../../shared/note-update';
-import type { NoteUpdateRequest } from '../../shared/note-update';
-
 import {
   noteTypeListSchema,
   noteTypePreviewSchema,
@@ -48,6 +24,8 @@ import type { SaveMappingRequest } from '../../shared/mappings';
 import {
   mappedAudioPreflightSchema,
   mappedAudioReviewSchema,
+  mappedClearCountSchema,
+  mappedClearResultSchema,
   mappedWorkspaceSchema,
 } from '../../shared/mapped-cards';
 import type {
@@ -63,45 +41,8 @@ let workspaceToken: string | null = null;
 
 export class WorkspaceConflictError extends Error {}
 export class AudioRequestError extends Error {}
-export class DeliveryRequestError extends Error {}
-export class NoteUpdateRequestError extends Error {}
 /** A mapping or mapped-card request the server refused, with its reason. */
 export class MappedRequestError extends Error {}
-export async function listNotes(deckId: string) {
-  return noteListSchema.parse(await post('/api/notes/list', { deckId }));
-}
-export async function loadNote(deckId: string, noteId: string) {
-  return noteLoadedSchema.parse(
-    await post('/api/notes/load', { deckId, noteId }),
-  );
-}
-export async function restoreNoteDraft(
-  loadId: string,
-  expectedRevision: number,
-) {
-  return workspaceSchema.parse(
-    await post('/api/notes/draft', { loadId, expectedRevision }),
-  );
-}
-export async function prepareNoteUpdate(input: NoteUpdateRequest) {
-  return noteUpdatePreviewSchema.parse(await post('/api/notes/prepare', input));
-}
-export async function sendNoteUpdate(previewId: string) {
-  return noteUpdateResultSchema.parse(
-    await post('/api/notes/send', { previewId, reviewed: true }),
-  );
-}
-export async function reconcileNoteUpdate(updateId: string) {
-  return noteUpdateResultSchema.parse(
-    await post('/api/notes/reconcile', { updateId }),
-  );
-}
-export async function getNoteUpdates() {
-  const response = await fetch('/api/notes/status', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Saved note updates unavailable.');
-  return noteUpdateStatusSchema.parse(await response.json());
-}
-
 export async function getSpeechSettings() {
   const response = await fetch('/api/speech/settings', { cache: 'no-store' });
   if (!response.ok)
@@ -113,15 +54,6 @@ export async function getSpeechSettings() {
 }
 export async function updateSpeechSettings(input: SpeechSettingsRequest) {
   return speechSettingsSchema.parse(await post('/api/speech/settings', input));
-}
-
-export async function getDeliveryStatus() {
-  const response = await fetch('/api/delivery/status', { cache: 'no-store' });
-  if (!response.ok)
-    throw new DeliveryRequestError(
-      'Saved delivery receipts could not be loaded.',
-    );
-  return deliveryStatusSchema.parse(await response.json());
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
@@ -141,46 +73,6 @@ export async function getLocalWebStatus(): Promise<LocalWebStatus> {
   if (!response.ok) throw new Error('Local status request failed.');
   workspaceToken = response.headers.get('x-workspace-token') ?? workspaceToken;
   return localWebStatusSchema.parse(await response.json());
-}
-
-export async function previewCards(input: ImportRequest) {
-  return importPreviewSchema.parse(await post('/api/import/preview', input));
-}
-
-export async function saveCards(input: ImportRequest, selected: number[]) {
-  return workspaceSchema.parse(
-    await post('/api/import/save', { ...input, selected }),
-  );
-}
-
-export async function updateCard(id: string, input: UpdateCardRequest) {
-  return workspaceSchema.parse(await post(`/api/cards/${id}`, input, 'PATCH'));
-}
-
-export async function approveCard(id: string, input: ApproveCardRequest) {
-  return workspaceSchema.parse(await post(`/api/cards/${id}/approval`, input));
-}
-
-export async function getAudioReview(id: string, input: ApproveCardRequest) {
-  return audioReviewSchema.parse(
-    await post(`/api/cards/${id}/audio-review`, input),
-  );
-}
-export async function prepareAudio(id: string, input: AudioBatchRequest) {
-  return audioPreflightSchema.parse(
-    await post(`/api/cards/${id}/audio-prepare`, input),
-  );
-}
-export async function generateAudio(id: string, input: AudioGenerateRequest) {
-  return audioReviewSchema.parse(
-    await post(`/api/cards/${id}/audio-generate`, input),
-  );
-}
-
-export async function selectAudio(id: string, input: AudioSelectionRequest) {
-  return workspaceSchema.parse(
-    await post(`/api/cards/${id}/audio-selection`, input),
-  );
 }
 
 /** Note types of the connected collection; throws when Anki is unavailable. */
@@ -357,14 +249,6 @@ export async function sendMappedUpdate(previewId: string) {
   );
 }
 
-export async function getWorkspace() {
-  const response = await fetch('/api/workspace', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Workspace could not be loaded.');
-  workspaceToken = response.headers.get('x-workspace-token');
-  if (!workspaceToken) throw new Error('Workspace session is unavailable.');
-  return workspaceSchema.parse(await response.json());
-}
-
 async function post(
   url: string,
   body: unknown,
@@ -407,24 +291,6 @@ async function post(
                         ? 'Audio preview expired. Prepare this batch again.'
                         : null;
     if (
-      code === 'update-blocked' &&
-      data &&
-      typeof data === 'object' &&
-      'message' in data &&
-      typeof data.message === 'string' &&
-      data.message.length <= 500
-    )
-      throw new NoteUpdateRequestError(data.message);
-    if (
-      code === 'delivery-blocked' &&
-      data &&
-      typeof data === 'object' &&
-      'message' in data &&
-      typeof data.message === 'string' &&
-      data.message.length <= 300
-    )
-      throw new DeliveryRequestError(data.message);
-    if (
       typeof code === 'string' &&
       code.startsWith('mapping-') &&
       data &&
@@ -450,16 +316,16 @@ export async function savePreferences(change: PreferencesUpdate) {
   return preferencesSchema.parse(await post('/api/preferences', change));
 }
 
-const clearableSchema = z.strictObject({ clearable: z.number().int().min(0) });
-const clearedSchema = z.strictObject({ cleared: z.number().int().min(0) });
-/** How many sent cards Clear sent cards would clear now. */
+/** How many sent cards Clear sent cards would remove now. */
 export async function getClearableCount() {
-  const response = await fetch('/api/cards/clear', { cache: 'no-store' });
+  const response = await fetch('/api/mapped-cards/clear', {
+    cache: 'no-store',
+  });
   if (!response.ok) throw new Error('Sent cards could not be counted.');
-  return clearableSchema.parse(await response.json()).clearable;
+  return mappedClearCountSchema.parse(await response.json()).clearable;
 }
 export async function clearSentCards() {
-  return clearedSchema.parse(
-    await post('/api/cards/clear', { confirmed: true }),
+  return mappedClearResultSchema.parse(
+    await post('/api/mapped-cards/clear', { confirmed: true }),
   ).cleared;
 }
