@@ -172,11 +172,8 @@ it('reconciles a lost reply by tag search before any retry, and never sends twic
   expect(world.state.notes).toHaveLength(2);
 });
 
-it('reports a note Anki refused as failed and keeps no receipt for it', async () => {
-  const world = await setup();
-  const one = [world.refs[1]!];
-  await send(world, one);
-  // A second card with the same first field: Anki's duplicate rule refuses it.
+/** Saves and approves a copy of the second card (same first field), without audio. */
+async function approvedCopy(world: Awaited<ReturnType<typeof setup>>) {
   const saved = await world.cards.add(
     { mappingId: world.mapping.id, format: 'json', text: wordSentenceJson },
     [2],
@@ -185,9 +182,77 @@ it('reports a note Anki refused as failed and keeps no receipt for it', async ()
   const ref = { expectedRevision: 1, expectedContentHash: copy.contentHash };
   await world.cards.approve(copy.id, ref);
   await world.audio.select(copy.id, { ...ref, placementIds: [] });
-  const refused = await send(world, [
-    { id: copy.id, revision: 1, contentHash: copy.contentHash },
+  return { id: copy.id, revision: 1, contentHash: copy.contentHash };
+}
+
+it('blocks a card whose first field is already in Anki before sending, and sends the rest', async () => {
+  const world = await setup();
+  await send(world, [world.refs[1]!]);
+  const copy = await approvedCopy(world);
+  const { preview, result } = await send(world, [copy, world.refs[0]!]);
+  // The preview says so before anything is sent.
+  expect(preview.items[0]).toMatchObject({
+    label: 'thrive',
+    state: 'blocked',
+    intent: 'omit',
+  });
+  expect(preview.items[0]!.reason).toContain(
+    'A note of this type in Anki already has this Word',
+  );
+  expect(preview.items[1]).toMatchObject({ intent: 'create' });
+  // Confirming sends only the other card; the copy is not attempted.
+  expect(result.items.map((item) => item.state)).toEqual([
+    'blocked',
+    'complete',
   ]);
+  expect(world.state.notes).toHaveLength(2);
+});
+
+it('blocks a second new card with the same first field in one send', async () => {
+  const world = await setup();
+  const copy = await approvedCopy(world);
+  const { preview, result } = await send(world, [world.refs[1]!, copy]);
+  expect(preview.items.map((item) => item.intent)).toEqual(['create', 'omit']);
+  expect(preview.items[1]!.reason).toContain(
+    'Another card in this send has the same Word',
+  );
+  expect(result.items.map((item) => item.state)).toEqual([
+    'complete',
+    'blocked',
+  ]);
+  expect(world.state.notes).toHaveLength(1);
+});
+
+it('never sends a card the confirmed preview listed as Not sent, even when the card before it fails', async () => {
+  const world = await setup();
+  const copy = await approvedCopy(world);
+  const first = world.refs[1]!;
+  const preview = await world.delivery.prepare({
+    deckId: '2',
+    cards: [first, copy],
+  });
+  expect(preview.items[1]).toMatchObject({ intent: 'omit' });
+  // The first card is edited after the preview, so it fails while sending.
+  const card = (await world.cards.read()).cards.find(
+    (item) => item.id === first.id,
+  )!;
+  await world.cards.update(first.id, {
+    expectedRevision: 1,
+    fields: { ...card.fields, Definition: 'edited after the preview' },
+    included: true,
+  });
+  const result = await world.delivery.send(preview.previewId);
+  expect(result.items.map((item) => item.state)).toEqual(['failed', 'blocked']);
+  expect(world.state.notes).toHaveLength(0);
+});
+
+it('reports a note Anki refused as failed and keeps no receipt for it', async () => {
+  const world = await setup();
+  await send(world, [world.refs[1]!]);
+  // Anki's duplicate search misses it, so only Anki's create refuses it.
+  world.state.dupeSearchMisses = true;
+  const copy = await approvedCopy(world);
+  const refused = await send(world, [copy]);
   // The result names the card, as the confirmed preview did.
   expect(refused.result.items[0]).toMatchObject({
     state: 'failed',

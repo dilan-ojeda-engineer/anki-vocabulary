@@ -20,7 +20,6 @@ import {
 import type { Collection, Note } from './mapped-anki-lookup';
 import {
   failed,
-  itemFor,
   mappedReceiptSchema,
   newReceipt,
   named,
@@ -29,14 +28,14 @@ import {
   toItem,
 } from './mapped-receipts';
 import type { MappedReceipt } from './mapped-receipts';
+import {
+  blockRepeatedFirstField,
+  inspectCard,
+} from './mapped-delivery-inspect';
+import type { Inspection } from './mapped-delivery-inspect';
 import { dataRootOf, writeDatabase } from './database';
 import { SerialQueue } from './serial-queue';
-import {
-  buildPayload,
-  fieldNames,
-  fieldsDigest,
-  sameFields,
-} from './mapped-payload';
+import { buildPayload, sameFields } from './mapped-payload';
 import type { Payload } from './mapped-payload';
 import type { MappedAudioService } from './mapped-audio-service';
 import { MappedCardError } from './mapped-card-store';
@@ -52,11 +51,6 @@ import type { SettledUpdate } from './note-type-receipt-rows';
 /** The saved receipts and the namespace that keeps media names apart. */
 type Manifest = { namespace: string; receipts: MappedReceipt[] };
 
-type Inspection = {
-  item: MappedDeliveryItem;
-  payload: Payload;
-  found: Note | null;
-};
 type Preview = {
   expires: number;
   consumed: boolean;
@@ -135,12 +129,13 @@ export class MappedDeliveryService {
       const hashes = new Map<string, string>();
       const noteTypes = new Map<string, string[]>();
       const items: MappedDeliveryItem[] = [];
+      const firstFields = new Set<string>();
       for (const ref of request.cards) {
         const checked = await this.checked(ref, async (approved) => {
           noteTypes.set(approved.noteType.name, approved.mapping.templates);
           const inspection = await this.inspect(approved, manifest, collection);
           hashes.set(ref.id, inspection.payload.hash);
-          return inspection.item;
+          return blockRepeatedFirstField(firstFields, approved, inspection);
         });
         items.push(checked);
       }
@@ -186,6 +181,12 @@ export class MappedDeliveryService {
       for (const ref of preview.request.cards) {
         if (stopped) {
           items.push(named(preview.items, notAttempted(ref.id, ref.revision)));
+          continue;
+        }
+        // A card the confirmed preview listed as Not sent is never sent.
+        const shown = preview.items.find((item) => item.cardId === ref.id);
+        if (shown?.intent === 'omit') {
+          items.push(shown);
           continue;
         }
         try {
@@ -313,87 +314,11 @@ export class MappedDeliveryService {
     manifest: Manifest,
     collection: Collection,
   ): Promise<Inspection> {
-    const sent = manifest.receipts.find(
-      (entry) =>
-        entry.cardId === approved.card.id && entry.state === 'complete',
-    );
-    // An edit after sending is an update (In Anki), never a second note.
-    if (sent && sent.contentHash !== approved.card.contentHash)
-      return {
-        item: {
-          ...toItem(sent),
-          state: 'blocked',
-          reason: 'Already sent. Update it from In Anki instead.',
-        },
-        payload: { fields: {}, clips: [], hash: '' },
-        found: null,
-      };
-    const payload = await this.payloadFor(approved, manifest);
-    const base = itemFor(approved, payload.clips.length);
-    const receipt = manifest.receipts.find(
-      (entry) => entry.cardId === approved.card.id,
-    );
-    const blocked = (reason: string): Inspection => ({
-      item: { ...base, state: 'blocked', intent: 'omit', reason },
-      payload,
-      found: null,
-    });
-    if (receipt && receipt.ankiProfile !== collection.profile)
-      return blocked('This card was already sent to another Anki profile.');
-    if (receipt?.state === 'complete')
-      return receipt.payloadHash === payload.hash
-        ? {
-            item: {
-              ...toItem(receipt),
-              intent: 'unchanged',
-              reason: 'Already in Anki; nothing changed.',
-            },
-            payload,
-            found: null,
-          }
-        : blocked('Already sent. Update it from In Anki instead.');
-    const tagged = await findTagged(
-      this.anki,
-      {
-        cardId: approved.card.id,
-        noteTypeId: approved.mapping.noteTypeId,
-        noteTypeName: approved.noteType.name,
-      },
+    return inspectCard(this.anki, approved, {
+      receipts: manifest.receipts,
       collection,
-    );
-    if (tagged.length > 1)
-      return blocked(
-        'More than one note has this card’s tag; resolve it in Anki.',
-      );
-    const [found] = tagged;
-    if (found)
-      return receipt &&
-        fieldsDigest(found.fields, fieldNames(approved.mapping)) ===
-          receipt.fieldsHash
-        ? {
-            item: {
-              ...base,
-              intent: 'reconcile',
-              reason:
-                'Found in Anki by its tag; it will be recorded, not sent again.',
-            },
-            payload,
-            found,
-          }
-        : blocked(
-            'A note with this card’s tag already exists and differs; resolve it in Anki.',
-          );
-    return {
-      item: {
-        ...base,
-        intent: 'create',
-        reason: receipt
-          ? 'Not found in Anki after an interrupted send; it will be created.'
-          : 'Ready to create.',
-      },
-      payload,
-      found: null,
-    };
+      payloadFor: () => this.payloadFor(approved, manifest),
+    });
   }
 
   private async checked(

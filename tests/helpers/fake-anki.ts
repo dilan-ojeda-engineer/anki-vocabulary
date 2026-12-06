@@ -18,6 +18,8 @@ export function fakeAnki() {
     lost: 'none' as 'none' | 'before' | 'after',
     lostUpdate: 'none' as 'none' | 'before' | 'after',
     updateCount: 0,
+    /** Makes Anki's duplicate search miss, so only notes.create refuses. */
+    dupeSearchMisses: false,
     unavailable: false,
     /** Note types in creation order; ids start at 10. */
     models: [] as Record<string, unknown>[],
@@ -122,6 +124,25 @@ export function fakeAnki() {
           };
           break;
         }
+        const dupe = /^"dupe:(\d+),((?:[^"\\]|\\.)*)"$/.exec(
+          String(params.query),
+        );
+        if (dupe && !state.dupeSearchMisses) {
+          const modelId = dupe[1]!;
+          const text = dupe[2]!.replace(/\\(.)/g, '$1');
+          const first = firstFieldName(state.models, modelId);
+          // Like Anki: the stored first field, matched exactly.
+          const ids = state.notes
+            .filter(
+              (note) =>
+                note.noteType.id === modelId &&
+                first !== undefined &&
+                note.fields[first] === text,
+            )
+            .map((note) => note.id);
+          result = { ids, nextCursor: null };
+          break;
+        }
         result = { ids: [], nextCursor: null };
         break;
       }
@@ -149,9 +170,7 @@ export function fakeAnki() {
         ];
         const fields = z.record(z.string(), z.string()).parse(params.fields);
         // Like Anki: refuse a duplicate first field within the note type.
-        const firstField = Array.isArray(model.fields)
-          ? z.object({ name: z.string() }).safeParse(model.fields[0]).data?.name
-          : undefined;
+        const firstField = firstFieldName(state.models, modelId);
         if (
           firstField !== undefined &&
           state.notes.some(
@@ -253,7 +272,15 @@ export function wave(seed = 0) {
   return b;
 }
 
+function firstFieldName(models: Record<string, unknown>[], modelId: string) {
+  const model = models.find((item) => item.id === modelId);
+  return model && Array.isArray(model.fields)
+    ? z.object({ name: z.string() }).safeParse(model.fields[0]).data?.name
+    : undefined;
+}
+
 /** A user-owned note type, as Anki returns it from noteTypes.get. */
+
 export type FakeNoteType = {
   name: string;
   kind?: 'normal' | 'cloze';

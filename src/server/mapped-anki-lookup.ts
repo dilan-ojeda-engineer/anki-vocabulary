@@ -12,6 +12,9 @@ import { MappedCardError } from './mapped-card-store';
 export type Collection = z.infer<typeof collectionSchema>;
 export type Note = z.infer<typeof noteSchema>;
 
+/** Escapes text for use inside a double-quoted Anki search term. */
+const quoted = (text: string) => text.replace(/["\\]/g, (char) => `\\${char}`);
+
 /**
  * Notes of this note type carrying exactly this card's tag. Anki's tag
  * search ignores case and matches child tags, so results are filtered.
@@ -22,11 +25,10 @@ export async function findTagged(
   collection: Collection,
 ): Promise<Note[]> {
   const tag = sourceTag(source.cardId);
-  const name = source.noteTypeName.replace(/["\\]/g, (char) => `\\${char}`);
   const page = await anki.call(
     'notes.search',
     {
-      query: `"note:${name}" tag:${tag}`,
+      query: `"note:${quoted(source.noteTypeName)}" tag:${tag}`,
       limit: 2,
       session: collection.session,
     },
@@ -41,6 +43,30 @@ export async function findTagged(
   if (page.nextCursor !== null && matching.length)
     return [...matching, ...matching];
   return matching;
+}
+
+/**
+ * Whether a note of this note type already has this first field, by Anki's
+ * own duplicate search, the same rule Anki applies when it refuses a note.
+ * `html` is the field as written to Anki; Anki compares it with the stored
+ * field after stripping HTML on both sides, case and all.
+ */
+export async function firstFieldTaken(
+  anki: AnkiConnectClient,
+  noteTypeId: string,
+  html: string,
+  collection: Collection,
+): Promise<boolean> {
+  const page = await anki.call(
+    'notes.search',
+    {
+      query: `"dupe:${noteTypeId},${quoted(html)}"`,
+      limit: 1,
+      session: collection.session,
+    },
+    searchPageSchema,
+  );
+  return page.ids.length > 0;
 }
 
 export async function readNote(

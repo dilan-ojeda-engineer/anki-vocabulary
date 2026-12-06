@@ -32,7 +32,7 @@ The owner requested these future tasks on November 3, 2026, after the [Anki note
 |---|---|---|---|---|---|
 | AV-037 | Define and implement a smaller versioned English Coach note layout for new notes, with legacy compatibility | P2 / usability | Done; accepted by the owner on November 21, 2026 | Unassigned / Unassigned | AV-034, AV-035; note structure review |
 | AV-038 | Preview and migrate supported existing notes to the smaller layout while preserving identity and scheduling | P2 / compatibility | Discarded by the owner on November 22, 2026; not started | Unassigned / Unassigned | AV-037; disposable studied-note fixtures |
-| AV-039 | Select Anki note/card templates and adapt editing, preview, and audio controls through saved field mappings | P2 / flexibility | In progress; broken into AV-050 through AV-058, reworked as AV-059 to AV-064 (AV-051 to AV-058 replaced December 4, 2026) | Unassigned / Unassigned | AV-035; explicit mapping/identity design for supported and arbitrary note types |
+| AV-039 | Select Anki note/card templates and adapt editing, preview, and audio controls through saved field mappings | P2 / flexibility | Done; closed by the owner on December 6, 2026. Broken into AV-050 through AV-058, reworked as AV-059 to AV-066 (AV-051 to AV-058 replaced December 4, 2026): AV-059 to AV-062, AV-064, and AV-065 accepted; AV-063 and AV-066 deferred | Unassigned / Unassigned | AV-035; explicit mapping/identity design for supported and arbitrary note types |
 
 ### AV-037 — Simplify Anki note metadata
 
@@ -218,6 +218,7 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch.
 | AV-064 | Real-Anki acceptance of the reworked flow on the disposable profile | P2 / acceptance gate | Run December 6, 2026 on `test/AV-064-real-anki-acceptance` (the reworked flow on the disposable real Anki collection, with fake speech); committed as `a3b03ef` and merged to `main` on December 6, 2026 (see AV-064 evidence); accepted by the owner on December 6, 2026 | Unassigned / Unassigned | AV-059 to AV-062, AV-065 (AV-063 deferred) |
 | AV-065 | Delete English Coach from the app completely: its profile, card text format, Anki template code (including the code that creates note types), and its cards and their history in the app. There is no replacement; the app shows only the note types that are in Anki (owner, December 5, 2026; [DEC-032](DECISIONS.md#dec-032--the-app-never-creates-note-types-or-decks-in-anki)). Nothing is deleted in Anki. Plan: [CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md) | P2 / note types | Implemented December 6, 2026 on branch `feat/AV-065-delete-english-coach`, committed as `c1711f3` and merged to `main` on December 6, 2026 (see AV-065 evidence); accepted by the owner on December 6, 2026 | Unassigned / Unassigned | AV-061 |
 | AV-066 | One **In Anki** page for every note type: the current **Update existing Anki notes** steps (load, prepare audio, compare your changes, update in Anki), made to work for every note type with a saved structure. **Mapped note types** and **Load mapped notes** go away (owner, December 5, 2026). Plan: [CARDS_REWORK_PLAN.md](CARDS_REWORK_PLAN.md) | P2 / In Anki | Deferred by the owner on December 6, 2026: notes already sent to Anki aren't updated for now. Not started; **In Anki** stays as it is | Unassigned / Unassigned | AV-062 |
+| AV-067 | Before sending, the send preview marks a card whose first field is already in Anki (same note type), or repeats another new card's first field in the same send, as **Not sent** with the reason, using Anki's own duplicate search; the other cards are sent as usual. Found in the AV-064 run | P2 / delivery | Implemented December 6, 2026 on branch `feat/AV-067-duplicate-warning`, not committed (see AV-067 evidence); awaits owner review | Unassigned / Unassigned | AV-064 |
 
 **AV-059 schema decisions so far** (details in [DATABASE.md](DATABASE.md)):
 - **One database, no app data files.** The audio is stored in the database. Speech keys stay Windows-encrypted outside it, one per account.
@@ -389,6 +390,35 @@ These tasks rework AV-050 to AV-058 accordingly. Each task is on its own branch.
   - After a send, the batch bar still shows the earlier "Generated audio for 3 of 3 card(s)…" message.
   - The send preview lists a card whose first field is already in Anki as "Ready to create"; Anki's refusal shows only after sending.
   - A card that fails its approval check while the send preview is prepared is still listed as **Saved card**, because the app can't read it there (code review, not seen in the run).
+
+**AV-067 evidence** (December 6, 2026, branch `feat/AV-067-duplicate-warning`, not committed). Not yet reviewed or accepted by the owner.
+
+- **Built:**
+  - **Send ready cards › Confirm destination and cards** lists these cards as **Not sent**, each with its reason:
+    - a card whose first field is already in a note of the same note type in Anki: _A note of this type in Anki already has this Word, and Anki allows only one._ The note type's first field is named instead of Word.
+    - a second new card in the same send with the same first field: _Another card in this send has the same Word…_
+  - The check uses Anki's own duplicate search (`dupe:<note type id>,<first field as written>`), the same rule Anki applies when it refuses a note. Quotes and backslashes are escaped.
+  - Confirming sends the other cards as usual. A card the confirmed preview listed as **Not sent** is never sent, even when the card before it fails.
+  - The per-card decision moved from `mapped-delivery-service.ts` to the new `mapped-delivery-inspect.ts`, with its behaviour unchanged, to stay within the 400-line limit.
+  - The fake Anki answers `dupe:` searches.
+  - User manual 1.10: **Send ready cards** steps and result, and a troubleshooting row.
+  - AV-039 was closed in the backlog (owner, December 6, 2026).
+- **Checks run:**
+  - `npm run check` passed: 185 unit tests, function coverage 96.14%. New tests cover:
+    - a word already in Anki is blocked in the preview and the rest are sent;
+    - a repeated word in one send is blocked;
+    - a card listed as **Not sent** is never sent after the card before it fails.
+    - The Anki-refusal test is kept, with the duplicate search made to miss.
+  - `npm run test:e2e:web`: 40 passed. No new browser tests were written (owner's instruction).
+  - A code review (subagent) found one important issue, a confirmed **Not sent** card that could still be sent. It was fixed, with the third test above; its comment fixes were applied too.
+- **Real Anki** (disposable collection, fake speech, `.tools/av064-server.ts`):
+  - Anki's duplicate search matches the field as written, for example `tom &amp; jerry &lt;x&gt;…`; the plain text did not match. It is case-sensitive and doesn't expand `*` or `_`.
+  - In the send preview, `cope-20549e03`, `tom & jerry <x> "q" [y]`, and the second `brave-av067` showed **Not sent** with their reasons. After confirming, only one `brave-av067` note was created, and the existing notes stayed single.
+  - One probe note tagged `av067-probe` was added to the disposable collection.
+- **Not covered:**
+  - Two cards whose first fields differ only in HTML markup in one send: Anki still refuses the second while sending, and it is shown as failed.
+  - Unicode normalization differences.
+  - Real speech, and a human review.
 
 ## Proposed UI redesign (Option B)
 

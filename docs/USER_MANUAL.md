@@ -1,6 +1,6 @@
 # Anki Vocabulary Studio — User manual
 
-**Manual version:** 1.9
+**Manual version:** 1.10
 
 **Date:** December 6, 2026
 
@@ -330,7 +330,7 @@ Use this to create new Anki notes from your ready cards.
 **Steps:**
 
 1. In the batch bar, choose **Send ready cards**. (From a card's detail, **Go to sending** takes you there.)
-2. Under **Confirm destination and cards**, check the Anki profile and deck, each note type and its card templates, the tags the app adds, and the list of cards.
+2. Under **Confirm destination and cards**, check the Anki profile and deck, each note type and its card templates, the tags the app adds, and the list of cards. A card marked **Not sent** won't be sent; its reason is shown next to it.
 3. Tick **I reviewed these cards and listened to their selected audio.**
 4. Choose **Confirm send to Anki**, or **Cancel**.
 5. Wait for **Last delivery result**. Don't resend while the app says _Working on delivery…_
@@ -341,7 +341,7 @@ Use this to create new Anki notes from your ready cards.
 - The app saves a **delivery receipt** for each card, and the card shows **Sent**.
 - Sending the same card again is safe. If nothing changed, the result is "unchanged" and Anki is not written to.
 - If a send is interrupted (for example, Anki doesn't answer), choose **Send ready cards** again. The app first looks for the card's tag in Anki, so no duplicate notes are created.
-- Like Anki itself, the app cannot add a second note of the same note type with the same first field: the result lists it as **Not sent** with _Anki refused this note. Another note of this type may already have the same first field._ Change the card, approve it again, and send.
+- Like Anki itself, the app cannot add a second note of the same note type with the same first field. The app checks this before you confirm: under **Confirm destination and cards**, such a card is listed as **Not sent** with _A note of this type in Anki already has this Word, and Anki allows only one._ (with your note type's first field instead of Word). Two new cards with the same first field in one send: the second is listed with _Another card in this send has the same Word…_ The other cards are sent as usual. Change the card, approve it again, and send. If Anki still refuses a card while sending, the result lists it as **Not sent** with _Anki refused this note…_
 - One send covers up to 50 ready cards; send again for the rest.
 - If you edit a card after sending it, it shows **Changed after sending**. To change the note in Anki, use [section 13](#13-update-a-note-in-anki).
 
@@ -459,6 +459,7 @@ Details: [ANKI_NOTE_STRUCTURE.md](ANKI_NOTE_STRUCTURE.md).
 | _Available free allowance could not cover this request. No paid fallback was used._ | Not enough free allowance                                    | Generate fewer clips, or wait for the allowance to renew                                                                   |
 | _ElevenLabs rate-limited the account check._                                   | Too many requests in a short time                            | Wait, then check again                                                                                                     |
 | _Audio preview expired. Prepare this batch again._                             | The preview is out of date                                   | Start the batch again                                                                                                      |
+| _A note of this type in Anki already has this Word, and Anki allows only one._ | A note with the same first field is already in Anki | Change the card's first field, approve it, and send again. To keep the note in Anki as it is, leave the card out or delete it |
 | _Delivery was interrupted. Send ready cards again to reconcile before retrying._ | Anki didn't answer during a send                             | Choose **Send ready cards** again; no duplicates are created                                                               |
 | _This card changed in another tab._                                            | The same card was saved somewhere else                       | Copy your draft if you need it, then choose **Refresh saved card**                                                         |
 | **Edited in Anki** in **In Anki**                                              | The note was changed directly in Anki                        | The app never overwrites it. Keep the change in Anki, or undo it there and load the notes again                            |
