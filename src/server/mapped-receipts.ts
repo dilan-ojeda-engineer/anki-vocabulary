@@ -89,6 +89,17 @@ export function failed(
   };
 }
 
+/** Names a failed item after its card, as the confirmed preview showed it. */
+export function named(
+  shown: MappedDeliveryItem[],
+  item: MappedDeliveryItem,
+): MappedDeliveryItem {
+  const card = shown.find((each) => each.cardId === item.cardId);
+  return card
+    ? { ...item, label: card.label, noteTypeName: card.noteTypeName }
+    : item;
+}
+
 export function publicReason(error: Error): string {
   if (error instanceof MappedCardError) return error.message;
   if (error instanceof AnkiConnectError)

@@ -188,7 +188,12 @@ it('reports a note Anki refused as failed and keeps no receipt for it', async ()
   const refused = await send(world, [
     { id: copy.id, revision: 1, contentHash: copy.contentHash },
   ]);
-  expect(refused.result.items[0]).toMatchObject({ state: 'failed' });
+  // The result names the card, as the confirmed preview did.
+  expect(refused.result.items[0]).toMatchObject({
+    state: 'failed',
+    label: 'thrive',
+    noteTypeName: 'Word + sentence',
+  });
   expect(refused.result.items[0]!.reason).toContain('Anki refused this note');
   expect(world.state.notes).toHaveLength(1);
   expect(

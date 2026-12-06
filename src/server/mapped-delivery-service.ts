@@ -23,6 +23,7 @@ import {
   itemFor,
   mappedReceiptSchema,
   newReceipt,
+  named,
   notAttempted,
   refusedByAnki,
   toItem,
@@ -63,6 +64,8 @@ type Preview = {
   request: MappedDeliveryRequest;
   deckName: string;
   hashes: Map<string, string>;
+  /** The confirmed preview's items, so a failed card keeps its name. */
+  items: MappedDeliveryItem[];
   result: MappedDeliveryItem[] | null;
 };
 
@@ -150,6 +153,7 @@ export class MappedDeliveryService {
         request,
         deckName: deck.name,
         hashes,
+        items,
         result: null,
       });
       return {
@@ -181,13 +185,13 @@ export class MappedDeliveryService {
       let stopped = false;
       for (const ref of preview.request.cards) {
         if (stopped) {
-          items.push(notAttempted(ref.id, ref.revision));
+          items.push(named(preview.items, notAttempted(ref.id, ref.revision)));
           continue;
         }
         try {
           items.push(await this.sendCard(preview, ref));
         } catch (error) {
-          items.push(failed(ref.id, ref.revision, error));
+          items.push(named(preview.items, failed(ref.id, ref.revision, error)));
           stopped = error instanceof AnkiConnectError;
         }
       }
